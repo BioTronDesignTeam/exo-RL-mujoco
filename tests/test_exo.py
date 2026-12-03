@@ -6,7 +6,6 @@ import pytest
 from deploy.joint_map import MotorMap
 from exo_rl.envs.exo_env import ExoAssistEnv
 from exo_rl.sim.exo_hardware import ExoHardware
-from exo_rl.sim.myo_model import MyoHumanExoModel
 from exo_rl.sim.subject import SubjectParams, segment_info
 
 
@@ -15,11 +14,9 @@ def exo():
     return ExoHardware("configs/exo_mk1_fa900.yaml")
 
 
-def test_mass_is_conserved(exo):
+def test_exo_total_mass_matches_cad_model(exo):
+    # Mounted on the human, the mass adds up too: tests/test_human.py::test_exo_attaches_to_myolegs.
     assert abs(exo.total_mass - exo.model.body_mass.sum()) < 1e-6
-    with_exo = MyoHumanExoModel(SubjectParams(exo=exo)).model.body_mass.sum()
-    without = MyoHumanExoModel(SubjectParams()).model.body_mass.sum()
-    assert abs(with_exo - without - exo.total_mass) < 1e-4
 
 
 @pytest.mark.parametrize("joint", ["hip_l", "knee_l", "hip_r", "knee_r"])

@@ -14,10 +14,10 @@ things live.
   A first lead: on squat, the torque the person "needs" (`tau_needed` in
   `exo_rl/sim/muscle_human.py`) is about 35 Nm at the exo joints, but the muscles only produce
   about 6 Nm. If that estimate is too high, the exo pushes harder than the muscles were working,
-  and they end up fighting it. The tests marked `KNOWN_MYO_ISSUE` in `tests/test_reward.py` and
+  and they end up fighting it. The tests marked `xfail` for this in `tests/test_reward.py` and
   `tests/test_warmstart.py` will start passing once this is fixed.
 - [ ] **Fix the backward walk → high knees switch.** The person loses track of the motion during
-  the blend (`KNOWN_FAILING_TRANSITIONS` in `tests/test_sim.py`). Training can still pick this pair.
+  the blend (`tests/test_sim.py::test_task_transition`). Training can still pick this pair.
 - [ ] **Real motions.** Replace the synthetic motions with recorded ones (see
   [simulation.md](simulation.md#motions)).
 - [ ] **Randomization ranges.** Check `randomization:` in the config against real measurements

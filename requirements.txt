@@ -5,5 +5,6 @@ numpy>=1.24
 pyyaml>=6.0
 matplotlib>=3.7
 pytest>=7.0
+pytest-xdist>=3.0           # runs the tests in parallel (pytest.ini)
 imageio[ffmpeg]>=2.30        # videos: view.py --record, watch_training.py --record-dir
 myo-sim==0.2.3               # MyoLeg muscle model (the simulated pilot); model files only, Apache-2.0

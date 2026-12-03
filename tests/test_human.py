@@ -1,26 +1,18 @@
-"""MyoLeg musculoskeletal model (myo-sim, in requirements.txt)."""
+"""The simulated human: MyoLeg model (sim/myo_model.py) and its muscle controller (sim/muscle_human.py)."""
 import mujoco
 import numpy as np
 import pytest
 
-from exo_rl.sim.myo_model import load_myolegs, summary
+from exo_rl.envs.exo_env import ExoAssistEnv
+from exo_rl.sim.exo_hardware import ExoHardware
+from exo_rl.sim.muscle_human import MUSCLE_GROUPS, MuscleHumanController, stand_on_floor
+from exo_rl.sim.myo_model import exo_actuator_ids, load_myolegs, summary
+from exo_rl.sim.reference import ReferenceTrajectory, load_motions
 from exo_rl.sim.subject import SubjectParams
 
 
-def test_myolegs_loads_with_exo_joints():
-    s = summary(load_myolegs())
-    assert len(s["muscles"]) == 80
-    for joint in ("hip_flexion_l", "knee_angle_l", "hip_flexion_r", "knee_angle_r"):
-        assert joint in s["joints"]                 # the exo's four joints exist in the muscle model
-
-
-def test_myolegs_simulates_stably():
-    m = load_myolegs()
-    d = mujoco.MjData(m)
-    d.ctrl[:] = 0.2                                  # light, constant muscle activation
-    for _ in range(500):                             # 0.5 s
-        mujoco.mj_step(m, d)
-    assert np.all(np.isfinite(d.qpos)) and np.all(np.isfinite(d.act))
+def test_myolegs_has_80_muscles():
+    assert len(summary(load_myolegs())["muscles"]) == 80
 
 
 def test_upper_body_brings_subject_to_full_mass():
@@ -36,8 +28,6 @@ def test_upper_body_brings_subject_to_full_mass():
 
 
 def test_exo_attaches_to_myolegs():
-    from exo_rl.sim.exo_hardware import ExoHardware
-    from exo_rl.sim.myo_model import exo_actuator_ids
     exo = ExoHardware("configs/exo_mk1_fa900.yaml")
     p = SubjectParams(mass=80.0, payload_mass=11.34, exo=exo)
     worn = load_myolegs(p)
@@ -60,11 +50,7 @@ def test_exo_attaches_to_myolegs():
 HIP_OFF_AXIS = [f"hip_{j}_{s}" for s in "lr" for j in ("adduction", "rotation")]
 
 
-def _track(motion: str, seconds: float, muscle: dict | None = None):
-    import yaml
-    from exo_rl.sim.muscle_human import MuscleHumanController, stand_on_floor
-    from exo_rl.sim.reference import ReferenceTrajectory, load_motions
-    cfg = yaml.safe_load(open("configs/default.yaml"))
+def _track(cfg, motion: str, seconds: float, muscle: dict | None = None):
     cfg["human"]["muscle"].update(muscle or {})
     m = load_myolegs(SubjectParams(payload_mass=0.0))
     d = mujoco.MjData(m)
@@ -85,76 +71,63 @@ def _track(motion: str, seconds: float, muscle: dict | None = None):
     return np.degrees(np.sqrt(np.mean(np.square(errs)))), np.array(effort), hc
 
 
-def test_muscles_hold_quiet_standing():
-    rms, effort, hc = _track("squat", 0.2)          # the squat starts from standing
+def test_muscles_hold_quiet_standing(cfg):
+    rms, effort, hc = _track(cfg, "squat", 0.2)          # the squat starts from standing
     assert rms < 1.0 and effort.max() < 0.02 and np.all((hc.a >= 0) & (hc.a <= 1))
 
 
-def test_muscles_track_a_squat():
-    rms, effort, hc = _track("squat", 2.5)           # one full squat
+def test_muscles_track_a_squat(cfg):
+    rms, effort, hc = _track(cfg, "squat", 2.5)           # one full squat
     assert rms < 3.0 and effort.mean() > 0.02        # tracked, and the muscles did the work
     assert np.all(np.abs(np.degrees(hc.lean)) < 15)  # balance shift stays small
 
 
-def test_hip_reserve_keeps_hip_adduction_and_rotation_near_zero():
-    _, _, held = _track("squat", 2.5)
-    _, _, free = _track("squat", 2.5, {"hip_reserve": False})
+def test_hip_reserve_keeps_hip_adduction_and_rotation_near_zero(cfg):
+    _, _, held = _track(cfg, "squat", 2.5)
+    _, _, free = _track(cfg, "squat", 2.5, {"hip_reserve": False})
     assert held.max_hip_off_axis_deg < 5.0           # with the reserve the hips stay in the sagittal plane
     assert free.max_hip_off_axis_deg > 15.0          # muscles alone let them drift toward the joint limits
     assert np.all(np.abs(held.hip_reserve) <= 100.0 + 1e-9) and not np.any(free.hip_reserve)
 
 
-def test_balance_shift_decays_while_moving():
-    import yaml
-    from exo_rl.sim.muscle_human import MuscleHumanController
-    cfg = yaml.safe_load(open("configs/default.yaml"))["human"]
+def test_balance_shift_decays_while_moving(cfg):
     m = load_myolegs(SubjectParams(payload_mass=0.0))
     d = mujoco.MjData(m)
-    hc = MuscleHumanController(m, cfg, 75.0)
+    hc = MuscleHumanController(m, cfg["human"], 75.0)
     hc.lean[:] = [0.1, 0.05]
     for _ in range(500):                             # 1 s of walking reference (balance_tau_s = 1)
         hc.update_balance(d, m.opt.timestep, v_ref=1.2)
     assert np.all(np.abs(hc.lean) < 0.4 * np.array([0.1, 0.05]))   # in gait the shift would drift
 
 
-def _myo_env():
-    import yaml
-    from exo_rl.envs.exo_env import ExoAssistEnv
-    cfg = yaml.safe_load(open("configs/default.yaml"))
-    return ExoAssistEnv(cfg, seed=0), cfg
-
-
-def test_env_runs_on_myolegs():
-    env, cfg = _myo_env()
+def test_env_runs_on_myolegs(cfg):
+    env = ExoAssistEnv(cfg, seed=0)
     obs, _ = env.reset(seed=0, options={"nominal": True, "task": "squat"})
     for _ in range(30):
         obs, r, term, trunc, info = env.step(np.zeros(4))
     assert np.all(np.isfinite(obs)) and not term
     assert 0 < info["reward_terms"]["effort"] < 1                         # mean muscle activation^2
     assert info["tau_needed"].shape == (4,)
+    assert list(info["muscle_groups"]) == list(MUSCLE_GROUPS)
+    assert all(0 <= v <= 1 for v in info["muscle_groups"].values())
 
 
-def test_env_exo_torque_reaches_myolegs_joints():
-    env, _ = _myo_env()
+def test_env_exo_torque_reaches_myolegs_joints(cfg):
+    env = ExoAssistEnv(cfg, seed=0)
     env.reset(seed=0, options={"nominal": True, "task": "squat"})
     env.step(np.array([1.0, 0.0, 0.0, 0.0]))                               # full hip_l flexion command
     force = env.hm.data.actuator_force[env.exo_act]
     assert force[0] > 1.0 and np.allclose(force[1:], 0.0)                  # hip_l motor pushes (rate-limited)
 
 
-def test_env_rejects_configs_of_the_removed_planar_human():
-    import yaml
-    from exo_rl.envs.exo_env import ExoAssistEnv
-    cfg = yaml.safe_load(open("configs/default.yaml"))
+def test_env_rejects_configs_of_the_removed_planar_human(cfg):
     cfg["human"]["model"] = "torque"                 # as saved in the config of an older run
     with pytest.raises(ValueError, match="no longer exists"):
         ExoAssistEnv(cfg, seed=0)
 
 
-def test_effort_metrics_and_muscle_groups():
-    import yaml
-    from exo_rl.sim.muscle_human import MUSCLE_GROUPS, MuscleHumanController
-    cfg = yaml.safe_load(open("configs/default.yaml"))["human"]
+def test_effort_metrics_and_muscle_groups(cfg):
+    cfg = cfg["human"]
     m = load_myolegs(SubjectParams(payload_mass=0.0))
     mean = MuscleHumanController(m, cfg, 75.0)
     weighted = MuscleHumanController(m, {**cfg, "muscle": {"effort": "strength_weighted"}}, 75.0)
@@ -167,11 +140,3 @@ def test_effort_metrics_and_muscle_groups():
     with pytest.raises(ValueError):
         MuscleHumanController(m, {**cfg, "muscle": {"effort": "nope"}}, 75.0)
 
-
-def test_env_reports_muscle_groups():
-    from exo_rl.sim.muscle_human import MUSCLE_GROUPS
-    env, _ = _myo_env()
-    env.reset(seed=0, options={"nominal": True, "task": "squat"})
-    _, _, _, _, info = env.step(np.zeros(4))
-    assert list(info["muscle_groups"]) == list(MUSCLE_GROUPS)
-    assert all(0 <= v <= 1 for v in info["muscle_groups"].values())

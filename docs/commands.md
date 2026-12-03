@@ -225,8 +225,13 @@ Before using it on the real exo, read [hardware.md](hardware.md).
 ## Tests
 
 ```bash
-python -m pytest                       # everything
-python -m pytest tests/test_exo.py     # one file
+python -m pytest                            # everything, in parallel on all CPU cores
+python -m pytest tests/test_exo.py          # one file
+python -m pytest -n 0 tests/test_exo.py     # without parallel workers (faster for a single file)
 ```
 
 The same tests run automatically on every pull request.
+
+Some tests are marked as **expected to fail** (`xfail`, shown as `x`). They pin down known problems
+listed in [todo.md](todo.md). When a problem gets fixed, its test starts passing and pytest reports
+it, so you can remove the mark.

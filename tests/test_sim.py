@@ -1,5 +1,6 @@
 """Physics sanity: the human model performs every task, alone and in circuits."""
 import itertools
+import os
 
 import numpy as np
 import pytest
@@ -21,33 +22,33 @@ def test_human_tracks_task_without_exo(cfg, task):
     assert np.mean(errs[100:]) < 8.0
 
 
-# Known MyoLeg failure: tracking is lost shortly after the blend into high knees. It is not in
-# tasks.forbidden_transitions, so training circuits can still contain it.
-KNOWN_FAILING_TRANSITIONS = {"backward_walk->high_knees"}
+def _transitions():
+    """Every ordered pair of training tasks that a circuit may chain, as pytest params."""
+    from exo_rl.utils import load_config
+    tasks = load_config(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                     "configs", "default.yaml"))["tasks"]
+    forbidden = {tuple(x) for x in tasks.get("forbidden_transitions", [])}
+    pairs = [p for p in itertools.permutations(tasks["names"], 2) if p not in forbidden]
+    # Known MyoLeg failure: tracking is lost shortly after the blend into high knees. It is not in
+    # tasks.forbidden_transitions, so training circuits can still contain it.
+    known = pytest.mark.xfail(strict=True, reason="MyoLeg loses tracking in this transition")
+    return [pytest.param(a, b, id=f"{a}->{b}", marks=known if (a, b) == ("backward_walk", "high_knees") else ())
+            for a, b in pairs]
 
 
-def test_all_task_transitions(cfg):
+@pytest.mark.parametrize("a,b", _transitions())
+def test_task_transition(cfg, a, b):
     cfg["randomization"]["enabled"] = False
     env = ExoAssistEnv(cfg, seed=0)
-    names = cfg["tasks"]["names"]
-    forbidden = {tuple(x) for x in cfg["tasks"].get("forbidden_transitions", [])}
-    failed = {}
-    for a, b in itertools.permutations(names, 2):
-        if (a, b) in forbidden:
-            continue
-        env.reset(options={"task": a, "exo_mode": "off"})
-        env.ref = ReferenceTrajectory([(env.motions[a], 2.0), (env.motions[b], 2.0)], blend=0.5)
-        env.speeds = {m.name: env.hm.implied_speed(m) for m, _ in env.ref.segments}
-        q, qd, _, tr, _ = env.ref.sample(0.0)
-        env.hm.set_pose(q, tr, qd, root_vx=env._v_ref(0.0))
-        env.human.reset()
-        for _ in range(380):
-            *_, term, _, info = env.step(np.zeros(4))
-            if term:
-                failed[f"{a}->{b}"] = f"{info['terminated_reason']}, {env.t:.2f} s"
-                break
-    new = {k: v for k, v in failed.items() if k not in KNOWN_FAILING_TRANSITIONS}
-    assert not new, f"failed transitions: {new}"
+    env.reset(options={"task": a, "exo_mode": "off"})
+    env.ref = ReferenceTrajectory([(env.motions[a], 2.0), (env.motions[b], 2.0)], blend=0.5)
+    env.speeds = {m.name: env.hm.implied_speed(m) for m, _ in env.ref.segments}
+    q, qd, _, tr, _ = env.ref.sample(0.0)
+    env.hm.set_pose(q, tr, qd, root_vx=env._v_ref(0.0))
+    env.human.reset()
+    for _ in range(380):
+        *_, term, _, info = env.step(np.zeros(4))
+        assert not term, f"{info['terminated_reason']} at {env.t:.2f} s"
 
 
 def test_circuits_respect_forbidden_transitions(cfg):
@@ -60,17 +61,16 @@ def test_circuits_respect_forbidden_transitions(cfg):
     assert env._circuit_order(cfg["tasks"]) == ["squat", "high_knees", "quick_steps", "backward_walk"]
 
 
-def test_randomized_subjects_stay_stable(cfg):
-    env = ExoAssistEnv(cfg, seed=123)
-    fails = 0
-    for _ in range(10):
-        env.reset(options={"exo_mode": "off"})
-        for _ in range(300):
-            *_, term, _, _ = env.step(np.zeros(4))
-            if term:
-                fails += 1
-                break
-    assert fails <= 1
+# Pilot 7 loses tracking 2.9 s into a walk -> high knees -> quick steps circuit. Not strict: a
+# borderline case like this can differ between platforms.
+@pytest.mark.parametrize("seed", [pytest.param(s, marks=pytest.mark.xfail(reason="this random pilot loses tracking"))
+                                  if s == 7 else s for s in range(10)])
+def test_random_pilot_stays_stable(cfg, seed):
+    env = ExoAssistEnv(cfg, seed=0)
+    env.reset(seed=seed, options={"exo_mode": "off"})
+    for _ in range(300):
+        *_, term, _, info = env.step(np.zeros(4))
+        assert not term, f"{env.ref.name}: {info['terminated_reason']} at {env.t:.2f} s"
 
 
 def test_csv_motion_matches_source():

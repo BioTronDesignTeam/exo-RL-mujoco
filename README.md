@@ -36,7 +36,7 @@ You need Python 3.10 or newer.
 python -m venv venv
 venv\Scripts\activate            # Windows (on macOS/Linux: source venv/bin/activate)
 pip install -r requirements.txt
-python -m pytest                 # checks that everything works (takes a few minutes)
+python -m pytest                 # checks that everything works (under a minute)
 ```
 
 ---

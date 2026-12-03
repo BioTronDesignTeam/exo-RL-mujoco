@@ -8,7 +8,7 @@ reproducible and the hardware path safe. Usage (commands, flags) is in [docs/com
 ```bash
 python -m venv venv && venv/Scripts/activate      # Windows; source venv/bin/activate elsewhere
 pip install -r requirements.txt
-python -m pytest                                  # all tests, a few minutes
+python -m pytest                                  # all tests, in parallel (pytest.ini)
 ```
 
 ## One control step (10 ms)
