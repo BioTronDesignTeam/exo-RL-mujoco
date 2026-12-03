@@ -32,11 +32,16 @@ person needs less from their muscles.
 
 - **Leg size is fixed.** Changing the person's height only changes the upper body.
 - **Hip helper.** The muscles alone can't keep the hips from rotating and spreading sideways while
-  squatting or stepping. A small helper torque holds them in place. It doesn't count as effort;
-  evaluation reports it as `hip_reserve_nm`. Settings: `human.muscle.hip_reserve` and
-  `hip_reserve_max_nm`.
-- **Balance helpers.** The model has no upper body or arms to balance with, so gentle helper forces
-  keep the trunk upright and the forward speed on track. They don't count as effort either.
+  squatting or stepping. A small helper torque holds them in place. Evaluation reports it as
+  `hip_reserve_nm`. Settings: `human.muscle.hip_reserve` and `hip_reserve_max_nm`.
+- **Balance helpers.** The model has no upper body or arms to balance with, so helper forces
+  keep the trunk upright and the forward speed on track. On high knees and quick steps they are
+  large (around 300 Nm to hold the trunk).
+- **Helpers cost reward.** A real person's muscles would do the helpers' work, so the reward
+  charges for them (`reward.w_helpers`, measured in body-weight units). Otherwise the controller
+  could "save effort" by pushing work onto free help. Evaluation reports it as `helpers`.
+  On high knees and quick steps, exo help makes the helpers work harder; this is part of why
+  those tasks are hard.
 - **Speed.** About 90 simulation steps per second.
 
 All person settings are under `human:` in `configs/default.yaml`.

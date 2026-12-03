@@ -43,7 +43,7 @@ def test_helpful_torque_reduces_effort(cfg, task, beta):
 # Unit tests of the reward formula in exo_rl/envs/rewards.py (fast, no simulation).
 
 W = {"alive": 2.0, "w_effort": 2.0, "w_tracking": 0.3, "tracking_sigma_deg": 10, "w_smooth": 0.5,
-     "w_magnitude": 0.05}
+     "w_magnitude": 0.05, "w_helpers": 0.5}
 
 
 def make_reward(**overrides):
@@ -59,10 +59,10 @@ def test_reward_terms_match_formula():
     effort = 0.25                                      # mean muscle activation^2
     q_err = np.full(6, np.radians(5.0))                # half of sigma -> tracking term 0.25
     tau, tau_prev = np.full(4, 20.0), np.full(4, 10.0)  # magnitude (20/40)^2, smooth (10/40)^2
-    r, t = make_reward()(effort, q_err, tau, tau_prev)
+    r, t = make_reward()(effort, q_err, tau, tau_prev, 0.2)
     assert np.isclose(t["effort"], 0.25) and np.isclose(t["tracking"], 0.25)
-    assert np.isclose(t["magnitude"], 0.25) and np.isclose(t["smooth"], 0.0625)
-    expected = 2.0 - (2.0 * 0.25 + 0.3 * 0.25 + 0.5 * 0.0625 + 0.05 * 0.25)
+    assert np.isclose(t["magnitude"], 0.25) and np.isclose(t["smooth"], 0.0625) and t["helpers"] == 0.2
+    expected = 2.0 - (2.0 * 0.25 + 0.3 * 0.25 + 0.5 * 0.0625 + 0.05 * 0.25 + 0.5 * 0.2)
     assert np.isclose(r, expected)
 
 
@@ -73,6 +73,7 @@ def test_each_penalty_lowers_reward():
         make_reward()(0.0, np.full(6, 0.1), np.zeros(4), np.zeros(4))[0],             # tracking
         make_reward()(0.0, np.zeros(6), np.full(4, 10.0), np.full(4, 10.0))[0],       # magnitude
         make_reward()(0.0, np.zeros(6), np.zeros(4), np.full(4, 10.0))[0],            # smoothness
+        make_reward()(0.0, np.zeros(6), np.zeros(4), np.zeros(4), 0.1)[0],            # helpers
     ]
     assert all(r < base for r in worse)
 
@@ -86,9 +87,10 @@ def test_reward_weights_come_from_config():
 
 def test_default_config_keeps_typical_step_reward_positive(cfg):
     # 'alive' must outweigh a typical step's penalties, or ending the episode early looks attractive.
-    # Hip + knee muscle effort is 0.07-0.29 on the ACE tasks (exo off or helping).
+    # Hip + knee muscle effort is 0.07-0.29 on the ACE tasks (exo off or helping); helpers up to ~0.5
+    # on average (high knees with helpful torque).
     rw = EffortReward(cfg["reward"], np.full(4, 40.0))
-    r, _ = rw(0.3, np.full(6, np.radians(5.0)), np.full(4, 20.0), np.full(4, 18.0))
+    r, _ = rw(0.3, np.full(6, np.radians(5.0)), np.full(4, 20.0), np.full(4, 18.0), 0.5)
     assert r > 0
 
 
@@ -104,3 +106,24 @@ def test_env_reward_counts_hip_and_knee_muscles_and_logs_whole_body(cfg):
     env.reset(seed=0, options={"task": "squat", "nominal": True})
     terms = env.step(np.zeros(4))[4]["reward_terms"]
     assert np.isclose(terms["effort"], terms["effort_all"])
+
+
+def test_old_configs_without_w_helpers_leave_helpers_free():
+    cfg = {k: v for k, v in W.items() if k != "w_helpers"}
+    rw = EffortReward(cfg, tau_exo_max=np.full(4, 40.0))
+    assert rw(0.0, np.zeros(6), np.zeros(4), np.zeros(4), 0.3)[0] == 2.0
+
+
+def test_env_reward_charges_for_helper_forces(cfg):
+    cfg["sim"]["episode_seconds"] = 0.2
+    rewards = {}
+    for w in (0.0, 1.0):
+        cfg["reward"]["w_helpers"] = w
+        env = ExoAssistEnv(cfg, seed=0)
+        env.reset(seed=0, options={"task": "high_knees", "nominal": True})
+        for _ in range(10):
+            _, r, _, _, info = env.step(np.zeros(4))
+        rewards[w] = r
+        helpers = info["reward_terms"]["helpers"]
+    assert helpers > 0
+    assert np.isclose(rewards[0.0] - rewards[1.0], helpers)

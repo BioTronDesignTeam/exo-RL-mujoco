@@ -87,6 +87,7 @@ reward:
   tracking_sigma_deg: 10
   w_smooth: 0.5
   w_magnitude: 0.01          # small tie-breaker; larger discourages useful assistance
+  w_helpers: 0.5             # non-muscle help (hip reserve, pelvis balance forces) in body-weight units; 0 = free
 
 termination:
   max_joint_error_deg: 45

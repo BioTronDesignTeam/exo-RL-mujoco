@@ -8,10 +8,11 @@ One control step (control_dt, default 10 ms = 100 Hz):
      (sim/muscle_human.py on the MyoLeg model, sim/myo_model.py) solves for the muscle
      activations that follow the reference, offloading the exo torque (scaled by beta).
      The exo torque is applied by its motors.
-  4. Reward = alive - muscle effort - tracking - smoothness - magnitude. Effort counts the
+  4. Reward = alive - muscle effort - helpers - tracking - smoothness - magnitude. Effort counts the
      muscle groups in reward.effort_groups (default: the hip and knee muscles the exo can
      help); whole-body effort is reported as reward_terms["effort_all"]. Tracking is
-     measured against the balance-shifted reference the muscles follow.
+     measured against the balance-shifted reference the muscles follow. Helpers are the
+     non-muscle forces the simulated person gets (hip reserve, pelvis balance forces).
 
 exo_mode (reset option or constructor arg) is for evaluation baselines:
   "policy"       normal operation
@@ -84,6 +85,8 @@ class ExoAssistEnv(gym.Env):
         self.human = MuscleHumanController(self.hm.model, self.cfg["human"], ep.mass)
         self.exo_act = exo_actuator_ids(self.hm.model) if self.exo_hw is not None else None
         self.effort_w = self.human.effort_weights(self.cfg["reward"].get("effort_groups"))
+        self.body_force = ep.mass * 9.81                              # helpers in body-weight units
+        self.body_torque = self.body_force * self.hm.segments.leg_len
         self.human.set_randomization(ep.human_gain_scale, ep.exo_adaptation)
         if self.exo_hw is not None:     # feedforward compensates human leg + exo leg links
             self.limb = LimbParams(**self.exo_hw.limb_params(self.hm.segments, ep.exo_mass_scale))
@@ -136,6 +139,14 @@ class ExoAssistEnv(gym.Env):
                     s[k] = s[k] + self.rng.normal(0, n["accel"], 3)
         return s
 
+    def _helper_cost(self) -> float:
+        """Non-muscle help this substep: (|F| / mg)^2 + (|T| / mgL)^2 over the pelvis balance force,
+        the pelvis balance torque, and the hip reserve torque."""
+        res, h = self.human.root_residual, self.human
+        return float((np.linalg.norm(res[:3]) / self.body_force) ** 2
+                     + (np.linalg.norm(res[3:]) / self.body_torque) ** 2
+                     + (np.linalg.norm(h.hip_reserve) / self.body_torque) ** 2)
+
     def reset(self, *, seed=None, options=None):
         if seed is not None:
             self.rng = np.random.default_rng(seed)
@@ -183,7 +194,7 @@ class ExoAssistEnv(gym.Env):
 
         m, d, hm = self.hm.model, self.hm.data, self.hm
         dt = m.opt.timestep
-        effort = effort_all = 0.0
+        effort = effort_all = helpers = 0.0
         tau_h_sum = np.zeros(6)
         tau_needed_sum = np.zeros(6)
         resid_sum = np.zeros(3)
@@ -200,6 +211,7 @@ class ExoAssistEnv(gym.Env):
             else:                                # no CAD exo mounted: apply the torque directly
                 d.qfrc_applied[hm.exo_dof] += tau_applied
             tau_res = self.human.root_residual[[0, 2, 4]]           # forward, vertical, pitch
+            helpers += self._helper_cost()
             mujoco.mj_step(m, d)
             effort += self.human.effort(act, self.effort_w)
             effort_all += self.human.effort(act)
@@ -214,7 +226,8 @@ class ExoAssistEnv(gym.Env):
 
         q_ref = self.human.q_target              # the balance-shifted reference the muscles follow
         q_err = d.qpos[hm.human_qpos] - q_ref
-        reward, terms = self.reward_fn(effort / self.frame_skip, q_err, tau_cmd, self.tau_cmd_prev)
+        reward, terms = self.reward_fn(effort / self.frame_skip, q_err, tau_cmd, self.tau_cmd_prev,
+                                       helpers / self.frame_skip)
         terms["effort_all"] = effort_all / self.frame_skip      # whole body: logged, not in the reward
         self.tau_cmd_prev = tau_cmd
         self.prev_action = action
