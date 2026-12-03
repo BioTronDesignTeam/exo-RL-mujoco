@@ -5,17 +5,16 @@ things live.
 
 ## Simulation
 
-- [ ] **Make exo help reduce muscle effort.** This is the most important open problem. Right now:
-  - On squat, an exo that supplies half the torque the person needs doesn't lower effort.
-    Supplying all of it does.
-  - On high knees, any exo torque raises effort.
-  - The warm-start teacher doesn't lower squat effort either.
+- [ ] **Make exo help reduce muscle effort on high knees.** Most important open problem.
+  - **Fixed for squat:** the simulated person used to react to the exo 10 ms late, which made
+    the hip muscles fight knee assistance. With the delay removed, helpful exo torque lowers
+    hip + knee effort on squat by 23–44%.
+  - **Still open:** on high knees, helpful torque barely helps (−3%) or hurts (+5%). The
+    warm-start teacher lowers squat effort by only 7%.
+  - **To check later:** evaluate a trained controller with the 10 ms delay switched back on,
+    to see whether it still helps a wearer who doesn't anticipate the exo perfectly.
 
-  A first lead: on squat, the torque the person "needs" (`tau_needed` in
-  `exo_rl/sim/muscle_human.py`) is about 35 Nm at the exo joints, but the muscles only produce
-  about 6 Nm. If that estimate is too high, the exo pushes harder than the muscles were working,
-  and they end up fighting it. The tests marked `xfail` for this in `tests/test_reward.py` and
-  `tests/test_warmstart.py` will start passing once this is fixed.
+  The tests marked `xfail` in `tests/test_reward.py` and `tests/test_warmstart.py` track these.
 - [ ] **Fix the backward walk → high knees switch.** The person loses track of the motion during
   the blend (`tests/test_sim.py::test_task_transition`). Training can still pick this pair.
 - [ ] **Real motions.** Replace the synthetic motions with recorded ones (see

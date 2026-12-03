@@ -21,7 +21,7 @@ from .envs.exo_env import ExoAssistEnv
 def run_episode(env: ExoAssistEnv, policy, task: str, mode: str, seed: int, record: bool = False,
                 nominal: bool = True):
     obs, _ = env.reset(seed=seed, options={"exo_mode": mode, "task": task, "nominal": nominal})
-    effort, err, dtau, peak, ret = [], [], [], 0.0, 0.0
+    effort, effort_all, err, dtau, peak, ret = [], [], [], [], 0.0, 0.0
     trace, groups, reserve = [], [], []
     while True:
         a = policy(obs) if (policy is not None and mode == "policy") else np.zeros(4)
@@ -29,6 +29,7 @@ def run_episode(env: ExoAssistEnv, policy, task: str, mode: str, seed: int, reco
         ret += r
         t = info["reward_terms"]
         effort.append(t["effort"])
+        effort_all.append(t["effort_all"])
         err.append(np.degrees(np.sqrt(np.mean((info["q"] - info["q_ref"]) ** 2))))
         dtau.append(np.sqrt(t["smooth"]))
         peak = max(peak, float(np.max(np.abs(info["tau_exo_cmd"]))))
@@ -40,7 +41,7 @@ def run_episode(env: ExoAssistEnv, policy, task: str, mode: str, seed: int, reco
             break
     out = {
         "return": ret, "steps": env.steps, "failed": bool(term),
-        "effort": float(np.mean(effort)), "tracking_rms_deg": float(np.mean(err)),
+        "effort": float(np.mean(effort)), "effort_all": float(np.mean(effort_all)), "tracking_rms_deg": float(np.mean(err)),
         "peak_exo_torque": peak, "smoothness": float(np.mean(dtau)),
     }
     for g in groups[0]:                                  # mean activation per muscle group

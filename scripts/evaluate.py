@@ -6,7 +6,8 @@
     python scripts/evaluate.py --run runs/mk1 --set exo.alpha=0.5 --tag ff   # with a config override
 
 Writes to runs/<name>/eval_<ckpt>[_<tag>]/:
-    summary.csv                per task and mode: effort, reduction vs off, tracking, torques
+    summary.csv                per task and mode: effort (hip + knee muscles, what the reward uses),
+                               effort_all (whole body), reduction vs off, tracking, torques
                                (+ "net_vs_no_exo_pct" when a CAD exo is mounted: the ACE-style
                                comparison against the pilot NOT wearing the exo at all)
     effort_by_task.png         human effort with/without exo (the ACE-relevant plot)
@@ -91,8 +92,9 @@ def nominal_table(env, policy, tasks, episodes, no_exo):
                     traces[(task, mode)] = tr
             agg = {k: float(np.mean([e[k] for e in eps])) for k in eps[0]}
             if mode == "off":
-                base = agg["effort"]
+                base, base_all = agg["effort"], agg["effort_all"]
             agg["effort_reduction_pct"] = 100.0 * (1 - agg["effort"] / max(base, 1e-9))
+            agg["effort_all_reduction_pct"] = 100.0 * (1 - agg["effort_all"] / max(base_all, 1e-9))
             if no_exo:
                 agg["net_vs_no_exo_pct"] = 100.0 * (1 - agg["effort"] / max(no_exo[task], 1e-9))
             rows.append({"task": task, "mode": mode, **{k: round(v, 4) for k, v in agg.items()}})
@@ -134,13 +136,16 @@ def write_csv(rows, path):
 
 def print_nominal(rows, no_exo):
     net_hdr = f"{'net vs no exo':>15s}" if no_exo else ""
-    print(f"\n{'task':15s}{'mode':13s}{'effort':>8s}{'vs exo off':>12s}{net_hdr}{'track_rms':>11s}{'peak_tau':>10s}{'fail':>6s}")
+    print(f"\n{'task':15s}{'mode':13s}{'effort':>8s}{'vs exo off':>12s}{'whole body':>12s}{net_hdr}"
+          f"{'track_rms':>11s}{'peak_tau':>10s}{'fail':>6s}")
     for r in rows:
         net = f"{r['net_vs_no_exo_pct']:+14.1f}%" if no_exo else ""
-        print(f"{r['task']:15s}{r['mode']:13s}{r['effort']:8.3f}{r['effort_reduction_pct']:+11.1f}%{net}"
+        print(f"{r['task']:15s}{r['mode']:13s}{r['effort']:8.3f}{r['effort_reduction_pct']:+11.1f}%"
+              f"{r['effort_all_reduction_pct']:+11.1f}%{net}"
               f"{r['tracking_rms_deg']:10.1f}°{r['peak_exo_torque']:9.1f}{r['failed']:6.2f}")
     if no_exo:
-        print("\n'vs exo off' = benefit of powering the exo you're wearing; "
+        print("\n'effort' = hip and knee muscles (what the reward uses); 'whole body' = all muscles, vs exo off.")
+        print("'vs exo off' = benefit of powering the exo you're wearing; "
               "'net vs no exo' = compared with the pilot not wearing it (what ACE measures).")
 
 
@@ -155,7 +160,7 @@ def plot_effort(rows, no_exo, tasks, path):
     for j, (label, vals) in enumerate(series):
         ax.bar(x + (j - (len(series) - 1) / 2) * w, vals, w, label=label)
     ax.set_xticks(x, tasks, rotation=15)
-    ax.set_ylabel("human effort  mean((τ_h/τ_max)²)")
+    ax.set_ylabel("hip + knee muscle effort  (mean activation²)")
     ax.set_title("Simulated human effort by task (lower is better)")
     ax.legend()
     fig.tight_layout()

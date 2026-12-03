@@ -140,3 +140,9 @@ def test_effort_metrics_and_muscle_groups(cfg):
     with pytest.raises(ValueError):
         MuscleHumanController(m, {**cfg, "muscle": {"effort": "nope"}}, 75.0)
 
+    w = mean.effort_weights(["quads"])                # effort over a subset of groups
+    assert np.isclose(w.sum(), 1.0) and np.isclose(mean.effort(a, w), 1.0)
+    assert np.all(w[mean.groups["calf"]] == 0)
+    with pytest.raises(ValueError, match="unknown muscle groups"):
+        mean.effort_weights(["toes"])
+

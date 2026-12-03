@@ -17,7 +17,9 @@ beta (exo_adaptation) models how well the human lets the exo help:
     beta = 1.0  -> human instantly offloads exo torque: kinematics unchanged, effort drops.
     beta = 0.0  -> human ignores the exo: exo torque perturbs motion, feedback fights it.
 Randomizing beta in training (see randomization.py) keeps the policy from relying on a perfectly
-cooperative human. The exo torque the human reacts to is one control step old (reaction delay).
+cooperative human. The human offloads the exo torque of the same step: an adapted wearer
+anticipates the exo rather than reacting to it (a one-step reaction delay made the hip muscles
+fight knee assistance and cancelled the benefit).
 
 The six tracked joints (hip flexion, knee, ankle per side) follow the reference;
 hip adduction/rotation, subtalar, and MTP are held at 0. The muscles can't hold the hip ones while
@@ -69,13 +71,13 @@ EXO_IN_TRACKED = [HUMAN_JOINTS.index(j) for j in ("hip_l", "knee_l", "hip_r", "k
 # Muscle groups for reporting, by MyoLeg muscle name prefix (each muscle in exactly one group).
 MUSCLE_GROUPS = {
     "quads": ("recfem", "vasint", "vaslat", "vasmed"),
-    "glutes": ("glmax", "glmed", "glmin"),
+    "glutes": ("glmax", "glmed", "glmin", "piri"),     # piri: piriformis, a deep hip rotator
     "adductors": ("addbrev", "addlong", "addmag", "grac"),
     "hamstrings": ("bflh", "bfsh", "semimem", "semiten"),
     "hip_flexors": ("iliacus", "psoas", "sart", "tfl"),
     "calf": ("gaslat", "gasmed", "soleus"),
     "shin": ("tibant", "edl", "ehl"),
-    "foot_other": ("fdl", "fhl", "perbrev", "perlong", "tibpost", "piri"),
+    "foot_other": ("fdl", "fhl", "perbrev", "perlong", "tibpost"),
 }
 DEFAULTS = {"effort": "mean", "hold_kp": 400.0, "hold_kd": 40.0, "held_weight": 0.3, "activation_reg": 30.0, "solver_iters": 60,
             "activation_dynamics": True, "ground_filter_s": 0.02,
@@ -300,8 +302,22 @@ class MuscleHumanController:
         tau = np.where(rising, self.tau_act * (0.5 + 1.5 * act), self.tau_deact / (0.5 + 1.5 * act))
         return np.clip(act + tau * (target - act) / dt, 0.0, 1.0)
 
-    def effort(self, a: np.ndarray) -> float:
-        return float(self.effort_w @ (a ** 2))
+    def effort_weights(self, groups=None) -> np.ndarray:
+        """Per-muscle effort weights (summing to 1) over the muscles of `groups` (MUSCLE_GROUPS
+        names), or over all muscles if None, with the same per-muscle weighting as effort()."""
+        if groups is None:
+            return self.effort_w
+        unknown = set(groups) - set(self.groups)
+        if unknown:
+            raise ValueError(f"unknown muscle groups {sorted(unknown)}; choose from {list(self.groups)}")
+        w = np.zeros_like(self.effort_w)
+        idx = np.concatenate([self.groups[g] for g in groups])
+        w[idx] = self.effort_w[idx]
+        return w / w.sum()
+
+    def effort(self, a: np.ndarray, weights: np.ndarray | None = None) -> float:
+        """Effort of activations a: weighted mean of a^2 (default weights: all muscles)."""
+        return float((self.effort_w if weights is None else weights) @ (a ** 2))
 
     def group_activation(self, a: np.ndarray) -> np.ndarray:
         """Mean activation per muscle group, in MUSCLE_GROUPS order."""

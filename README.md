@@ -88,6 +88,6 @@ docs/         detailed documentation
 
 ## Known issues
 
-- **Exo help doesn't always reduce muscle effort yet.** On high knees, any exo torque currently
-  makes the muscles work harder. This is being investigated (see [docs/todo.md](docs/todo.md)).
+- **Exo help doesn't reduce muscle effort on high knees yet.** On squat it works (23–44% less
+  hip and knee effort). See [docs/todo.md](docs/todo.md).
 - **One task switch fails:** going from backward walk straight into high knees.

@@ -153,6 +153,7 @@ Use them with `--set`, e.g. `--set train.num_envs=8`.
 | `exo.direction=[flexion_only,both,flexion_only,both]` | One-way actuators (e.g. cables) |
 | `exo_hardware.enabled=false` | Simulate without the exo |
 | `reward.w_effort=3.0` | How much the reward cares about muscle effort |
+| `reward.effort_groups=null` | Count all 80 muscles as effort instead of only hip + knee |
 | `warmstart.teacher_fraction=0.3` | Teacher strength in `pretrain_bc.py` |
 
 ---

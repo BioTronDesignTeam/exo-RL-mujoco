@@ -17,17 +17,18 @@ def mean_effort(env, task, gain, beta):
     return np.mean(eff[50:])
 
 
-# Known MyoLeg issue: with a fully cooperative human (beta 1) half the needed torque leaves squat
-# effort unchanged (0.122 -> 0.122), and on high knees any exo torque raises effort (0.206 -> 0.216).
-# These cases passed on the removed planar torque human.
-KNOWN_MYO_ISSUE = pytest.mark.xfail(strict=True, reason="exo torque does not lower MyoLeg muscle effort here")
+# Known MyoLeg issues (hip + knee effort, vs exo off):
+#   squat, beta 1: helpful torque works (-23%), but opposing torque doesn't raise effort (-5%).
+#   high knees: helpful torque barely helps (beta 1: -3%) or hurts (beta 0.6: +5%).
+OPPOSING_DOESNT_HURT = pytest.mark.xfail(strict=True, reason="opposing exo torque doesn't raise effort")
+HIGH_KNEES = pytest.mark.xfail(strict=True, reason="exo torque doesn't lower effort on high knees")
 
 
 @pytest.mark.parametrize("task,beta", [
-    pytest.param("squat", 1.0, marks=KNOWN_MYO_ISSUE),
+    pytest.param("squat", 1.0, marks=OPPOSING_DOESNT_HURT),
     ("squat", 0.6),
-    pytest.param("high_knees", 1.0, marks=KNOWN_MYO_ISSUE),
-    pytest.param("high_knees", 0.6, marks=KNOWN_MYO_ISSUE),
+    pytest.param("high_knees", 1.0, marks=HIGH_KNEES),
+    pytest.param("high_knees", 0.6, marks=HIGH_KNEES),
 ])
 def test_helpful_torque_reduces_effort(cfg, task, beta):
     cfg["randomization"]["enabled"] = False
@@ -85,6 +86,21 @@ def test_reward_weights_come_from_config():
 
 def test_default_config_keeps_typical_step_reward_positive(cfg):
     # 'alive' must outweigh a typical step's penalties, or ending the episode early looks attractive.
+    # Hip + knee muscle effort is 0.07-0.29 on the ACE tasks (exo off or helping).
     rw = EffortReward(cfg["reward"], np.full(4, 40.0))
-    r, _ = rw(0.5, np.full(6, np.radians(5.0)), np.full(4, 20.0), np.full(4, 18.0))
+    r, _ = rw(0.3, np.full(6, np.radians(5.0)), np.full(4, 20.0), np.full(4, 18.0))
     assert r > 0
+
+
+def test_env_reward_counts_hip_and_knee_muscles_and_logs_whole_body(cfg):
+    cfg["sim"]["episode_seconds"] = 0.2
+    env = ExoAssistEnv(cfg, seed=0)
+    env.reset(seed=0, options={"task": "squat", "nominal": True})
+    terms = env.step(np.zeros(4))[4]["reward_terms"]
+    assert 0 < terms["effort"] < 1 and 0 < terms["effort_all"] < 1
+    assert terms["effort"] != terms["effort_all"]
+    cfg["reward"]["effort_groups"] = None                  # all muscles: the two are the same
+    env = ExoAssistEnv(cfg, seed=0)
+    env.reset(seed=0, options={"task": "squat", "nominal": True})
+    terms = env.step(np.zeros(4))[4]["reward_terms"]
+    assert np.isclose(terms["effort"], terms["effort_all"])

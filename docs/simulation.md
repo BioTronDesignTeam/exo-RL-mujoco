@@ -19,8 +19,14 @@ rules require, and the exo.
 the reference motion (`exo_rl/sim/muscle_human.py`). If the exo pushes in the right direction, the
 person needs less from their muscles.
 
-**Effort** is the average of each muscle's activation squared. Lower is better, and it's what
-the reward tries to reduce.
+**Effort** is the average of each muscle's activation squared. Lower is better.
+
+- The reward only counts the **hip and knee muscles** (quads, hamstrings, glutes, hip flexors,
+  adductors), the ones the exo can help (`reward.effort_groups`).
+- Evaluation also reports **whole-body effort**, all 80 muscles. If hip + knee effort drops
+  but whole-body effort rises, the controller is shifting work onto the ankles or feet.
+- The toe muscles are oddly busy (40–55% during a squat), because the model holds the toes
+  rigid. That's another reason the reward leaves them out.
 
 **Things to know:**
 

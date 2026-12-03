@@ -1,18 +1,22 @@
 """Effort-based reward.
 
     r = alive
-        - w_effort    * muscle effort (mean activation^2, see sim/muscle_human.py)   primary
+        - w_effort    * muscle effort (mean activation^2 of reward.effort_groups)   primary
         - w_tracking  * mean((q - q_ref)^2) / sigma^2           keep the motion intact
         - w_smooth    * mean((d tau_exo / tau_exo_max)^2)       no jerky torque
         - w_magnitude * mean((tau_exo / tau_exo_max)^2)         don't push harder than needed
 
 Notes
+  * Effort counts only the muscle groups in reward.effort_groups (default: hip and knee muscles,
+    the ones the exo can help). Whole-body effort is logged next to it ("effort_all") so a
+    controller that shifts work onto the ankles or feet shows up in evaluation.
   * There is no term rewarding a match to a hand-designed target torque
     (-|T_target - T_user|): it would only teach the policy to copy the feedforward.
   * Tracking is secondary. The human model already tracks the reference; this term
     penalises exo torque that knocks the human off their motion (matters when the
     randomized human adaptation beta < 1).
-  * `alive` keeps per-step reward positive so early termination is never attractive.
+  * `alive` keeps per-step reward positive so early termination is never attractive. Keep it
+    small: it is a constant, and the larger it is, the smaller the effort signal looks next to it.
   * Every term is returned separately so it can be logged (see exo_rl/training.py, episodes.csv).
 """
 from __future__ import annotations

@@ -6,9 +6,11 @@ One control step (control_dt, default 10 ms = 100 Hz):
   2. Command passes through a randomized actuator latency + torque tracking noise.
   3. The sim runs frame_skip physics substeps. Each substep, the muscle-driven human
      (sim/muscle_human.py on the MyoLeg model, sim/myo_model.py) solves for the muscle
-     activations that follow the reference, offloading the exo torque it felt on the
-     previous control step (scaled by beta). The exo torque is applied by its motors.
-  4. Reward = alive - muscle effort - tracking - smoothness - magnitude. Tracking is
+     activations that follow the reference, offloading the exo torque (scaled by beta).
+     The exo torque is applied by its motors.
+  4. Reward = alive - muscle effort - tracking - smoothness - magnitude. Effort counts the
+     muscle groups in reward.effort_groups (default: the hip and knee muscles the exo can
+     help); whole-body effort is reported as reward_terms["effort_all"]. Tracking is
      measured against the balance-shifted reference the muscles follow.
 
 exo_mode (reset option or constructor arg) is for evaluation baselines:
@@ -81,6 +83,7 @@ class ExoAssistEnv(gym.Env):
         self.hm = MyoHumanExoModel(sp)
         self.human = MuscleHumanController(self.hm.model, self.cfg["human"], ep.mass)
         self.exo_act = exo_actuator_ids(self.hm.model) if self.exo_hw is not None else None
+        self.effort_w = self.human.effort_weights(self.cfg["reward"].get("effort_groups"))
         self.human.set_randomization(ep.human_gain_scale, ep.exo_adaptation)
         if self.exo_hw is not None:     # feedforward compensates human leg + exo leg links
             self.limb = LimbParams(**self.exo_hw.limb_params(self.hm.segments, ep.exo_mass_scale))
@@ -155,7 +158,6 @@ class ExoAssistEnv(gym.Env):
         self.obs_builder.reset()
         self.prev_action = np.zeros(4)
         self.tau_cmd_prev = np.zeros(4)
-        self.human_felt_exo = np.zeros(4)
         self.latency = deque([np.zeros(4)] * ep.latency_steps)
         self.tau_needed = np.zeros(4)
         self.sensors = self._read_sensors()
@@ -181,7 +183,7 @@ class ExoAssistEnv(gym.Env):
 
         m, d, hm = self.hm.model, self.hm.data, self.hm
         dt = m.opt.timestep
-        effort = 0.0
+        effort = effort_all = 0.0
         tau_h_sum = np.zeros(6)
         tau_needed_sum = np.zeros(6)
         resid_sum = np.zeros(3)
@@ -192,20 +194,20 @@ class ExoAssistEnv(gym.Env):
             q, qd, qdd, trunk, trunk_d = self.ref.sample(ts)
             d.qfrc_applied[:] = 0.0
             act, tau_h = self.human.compute(d, q, qd, qdd, trunk, trunk_d, self._v_ref(ts),
-                                            self.human_felt_exo, dt)
+                                            tau_applied, dt)
             if self.exo_act is not None:
                 d.ctrl[self.exo_act] = tau_applied
             else:                                # no CAD exo mounted: apply the torque directly
                 d.qfrc_applied[hm.exo_dof] += tau_applied
             tau_res = self.human.root_residual[[0, 2, 4]]           # forward, vertical, pitch
             mujoco.mj_step(m, d)
-            effort += self.human.effort(act)
+            effort += self.human.effort(act, self.effort_w)
+            effort_all += self.human.effort(act)
             groups_sum = groups_sum + self.human.group_activation(act)
             reserve_sum = reserve_sum + np.abs(self.human.hip_reserve)
             tau_h_sum += tau_h
             tau_needed_sum += self.human.tau_needed
             resid_sum += np.abs(tau_res)
-        self.human_felt_exo = tau_applied        # human reacts one control step later
         self.tau_needed = tau_needed_sum[EXO_IN_HUMAN] / self.frame_skip
         self.t += self.control_dt
         self.steps += 1
@@ -213,6 +215,7 @@ class ExoAssistEnv(gym.Env):
         q_ref = self.human.q_target              # the balance-shifted reference the muscles follow
         q_err = d.qpos[hm.human_qpos] - q_ref
         reward, terms = self.reward_fn(effort / self.frame_skip, q_err, tau_cmd, self.tau_cmd_prev)
+        terms["effort_all"] = effort_all / self.frame_skip      # whole body: logged, not in the reward
         self.tau_cmd_prev = tau_cmd
         self.prev_action = action
 

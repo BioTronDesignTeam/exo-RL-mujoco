@@ -22,9 +22,8 @@ def test_tau_needed_is_exposed(cfg):
 
 
 @pytest.mark.xfail(strict=True, reason=(
-    "Known MyoLeg issue: the teacher (30% of the needed torque) does not lower muscle effort on "
-    "squat (0.114 vs 0.113 exo off); see test_reward.py::test_helpful_torque_reduces_effort. "
-    "It passed on the removed planar torque human."))
+    "Known MyoLeg issue: the teacher (30% of the needed torque) lowers squat effort by 7%, "
+    "short of the 10% this test asks for."))
 def test_teacher_lowers_effort_on_squat(cfg):
     env = ExoAssistEnv(cfg, seed=0)
     off = run_episode(env, None, "squat", "off", seed=2000)

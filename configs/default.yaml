@@ -80,12 +80,13 @@ observation:
   include_prev_action: true
 
 reward:
-  alive: 2.0                 # keep per-step reward > 0 even with the exo's weight (see rewards.py)
+  alive: 1.0                 # keep per-step reward > 0 (penalties stay below ~0.6); larger hides the effort signal
   w_effort: 2.0
+  effort_groups: [quads, hamstrings, glutes, hip_flexors, adductors]   # muscles counted as effort: hip + knee (null = all 80)
   w_tracking: 0.3
   tracking_sigma_deg: 10
   w_smooth: 0.5
-  w_magnitude: 0.05
+  w_magnitude: 0.01          # small tie-breaker; larger discourages useful assistance
 
 termination:
   max_joint_error_deg: 45

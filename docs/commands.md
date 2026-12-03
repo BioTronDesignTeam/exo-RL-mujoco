@@ -159,7 +159,8 @@ It compares three cases on every task:
 
 Results go to `runs/NAME/eval_best/`:
 
-- `summary.csv`: effort, effort reduction, tracking error and torques per task
+- `summary.csv`: per task, hip + knee effort (what the reward uses), whole-body effort, their
+  reduction, tracking error and torques
 - `effort_by_task.png`: the main result as a bar chart
 - `gait_<task>.png`: joint angles and torques over one motion cycle
 - `muscle_groups.csv`: how hard each muscle group (quads, glutes, ...) works
