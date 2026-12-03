@@ -3,7 +3,7 @@
 #
 #   bash scripts/remote_train.sh --name ws --minutes 120 --seeds "0 1 2" --detach
 #   bash scripts/remote_train.sh --name fix --set agent.bc_weight_min=0.5   # config overrides (warm start + RL)
-#   bash scripts/remote_train.sh --name myo --set-file configs/remote/myo.set   # MyoLeg muscles (installs myo-sim)
+#   bash scripts/remote_train.sh --name rep --set-file configs/remote/reported.set   # settings of the reported runs
 #   bash scripts/remote_train.sh --name a --threads 4 --detach              # several runs at once on one machine
 #
 # For each seed: warm start (pretrain_bc.py), RL fine-tuning (train.py) for --minutes, then
@@ -66,7 +66,7 @@ if [ ! -d venv ]; then
 fi
 PY=venv/bin/python
 [ -x "$PY" ] || PY=venv/Scripts/python.exe
-if printf '%s\n' "${EXTRA[@]}" | grep -q '^human.model=myo$' && ! "$PY" -c "import myo_sim" 2>/dev/null; then
+if ! "$PY" -c "import myo_sim" 2>/dev/null; then      # venvs made before myo-sim was a requirement
     echo "[setup] installing the MyoLeg model (myo-sim, requirements.txt)"
     "$PY" -m pip install -q -r requirements.txt
 fi

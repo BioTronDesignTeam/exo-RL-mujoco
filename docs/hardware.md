@@ -1,0 +1,32 @@
+# Running on the real exo
+
+The controller that runs on the exo uses the same code as in simulation (`exo_rl/control/`), so
+it behaves the same given the same sensor readings.
+
+## Steps
+
+1. **Export the controller** for the real wearer's size:
+   ```bash
+   python scripts/export_policy.py --run runs/mk1 --height 1.78 --mass 72
+   ```
+2. **Connect your motor drivers.** Fill in `HardwareInterface` in `deploy/run_hardware.py`:
+   `connect`, `read_sensors`, `send_torque` and `disable`.
+3. **Check the motor signs.** `deploy/joint_map.py` converts between motor and body directions.
+   The signs come from the URDF: `python scripts/exo_info.py` prints them, and the export saves
+   them in `deploy_config.json`. For the FA900: hip_l −1, knee_l +1, hip_r +1, knee_r −1.
+   Verify them on the real exo.
+4. **Calibrate the zero positions** of the encoders in `configs/exo_mk1_fa900.yaml`
+   (`motor_zero_offsets`).
+5. **Match your actuators.** Set `exo.max_torque`, `exo.rate_limit` and `sim.control_dt` to
+   the real values, and retrain if they changed.
+6. **Test step by step.**
+   - Practice run against the simulator:
+     ```bash
+     python -m deploy.run_hardware --export runs/mk1/export --sim
+     ```
+   - Then on the exo at reduced torque.
+
+## Safety
+
+Always keep torque limits in the motor firmware and a hardware emergency stop. The safety
+checks in the Python code are only a second layer.

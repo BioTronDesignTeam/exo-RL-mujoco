@@ -28,14 +28,12 @@ def run_episode(env: ExoAssistEnv, policy, task: str, mode: str, seed: int, reco
         obs, r, term, trunc, info = env.step(a)
         ret += r
         t = info["reward_terms"]
-        effort.append(t.get("effort_all", t["effort"]))      # whole-body, whatever the reward uses
+        effort.append(t["effort"])
         err.append(np.degrees(np.sqrt(np.mean((info["q"] - info["q_ref"]) ** 2))))
         dtau.append(np.sqrt(t["smooth"]))
         peak = max(peak, float(np.max(np.abs(info["tau_exo_cmd"]))))
-        if "muscle_groups" in info:
-            groups.append(info["muscle_groups"])
-        if "hip_reserve_abs" in info:
-            reserve.append(float(np.mean(info["hip_reserve_abs"])))
+        groups.append(info["muscle_groups"])
+        reserve.append(float(np.mean(info["hip_reserve_abs"])))
         if record:
             trace.append({k: info[k] for k in ("q", "q_ref", "tau_human", "tau_exo_cmd", "phase", "task")})
         if term or trunc:
@@ -45,10 +43,9 @@ def run_episode(env: ExoAssistEnv, policy, task: str, mode: str, seed: int, reco
         "effort": float(np.mean(effort)), "tracking_rms_deg": float(np.mean(err)),
         "peak_exo_torque": peak, "smoothness": float(np.mean(dtau)),
     }
-    for g in (groups[0] if groups else {}):              # muscle model: mean activation per group
+    for g in groups[0]:                                  # mean activation per muscle group
         out[f"act_{g}"] = float(np.mean([x[g] for x in groups]))
-    if reserve:                                          # muscle model: mean |hip reserve torque| per joint, Nm
-        out["hip_reserve_nm"] = float(np.mean(reserve))
+    out["hip_reserve_nm"] = float(np.mean(reserve))      # mean |hip reserve torque| per joint, Nm
     return (out, trace) if record else out
 
 

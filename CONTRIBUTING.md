@@ -1,14 +1,14 @@
 # Working on exo-rl
 
 How the code fits together, where to make common changes, and the rules that keep training
-reproducible and the hardware path safe. Usage (commands, flags) is in [README.md](README.md).
+reproducible and the hardware path safe. Usage (commands, flags) is in [docs/commands.md](docs/commands.md).
 
 ## Setup
 
 ```bash
 python -m venv venv && venv/Scripts/activate      # Windows; source venv/bin/activate elsewhere
 pip install -r requirements.txt
-python -m pytest                                  # all tests, ~1.5 min
+python -m pytest                                  # all tests, a few minutes
 ```
 
 ## One control step (10 ms)
@@ -19,8 +19,8 @@ sensors (sim or hardware)
   -> policy (TD3 actor)                action in [-1, 1] per exo joint
   -> exo_rl/control/torque_pipeline.py ExoTorquePipeline: scale, limits, rate limit, feedforward
   -> exo_rl/envs/exo_env.py            latency + torque noise, then 5 physics substeps in which
-       exo_rl/sim/human.py             the simulated human computes its own joint torques
-  -> exo_rl/envs/rewards.py            reward = alive - effort - tracking - smoothness - magnitude
+       exo_rl/sim/muscle_human.py      the MyoLeg human (sim/myo_model.py) solves for its muscle activations
+  -> exo_rl/envs/rewards.py            reward = alive - muscle effort - tracking - smoothness - magnitude
 ```
 
 `exo_rl/control/` is the only code that also runs on the real exo (`deploy/`). Everything else
@@ -33,7 +33,7 @@ is simulation or training.
 | `exo_rl/envs/exo_env.py` | Gymnasium env: one episode = one pilot + one task (or a chained circuit) |
 | `exo_rl/envs/randomization.py` | Per-episode pilot/hardware randomization |
 | `exo_rl/envs/vector.py` | `SingleRunner` / `VectorRunner`: one interface for 1 or N envs |
-| `exo_rl/sim/` | MuJoCo model (human + CAD exo + payload), reference motions, human controller |
+| `exo_rl/sim/` | MuJoCo model (`myo_model.py`: MyoLeg + CAD exo + payload), muscle controller (`muscle_human.py`), reference motions, subject parameters (`subject.py`) |
 | `exo_rl/agents/td3.py` | TD3/DDPG networks, `ReplayBuffer`, checkpoint save/load |
 | `exo_rl/training.py` | `Trainer`: the training loop behind `scripts/train.py` |
 | `exo_rl/evaluation.py` | Effort vs exo off / no exo; `PeriodicEval` for training-time evaluation |
@@ -53,14 +53,14 @@ is simulation or training.
 | Randomization ranges | `randomization:` in the config; new parameters in `envs/randomization.py` |
 | Observation contents | `exo_rl/control/observation.py`. **Hardware code**: re-export and re-test on hardware |
 | Torque limits/shaping | `exo:` in the config; logic in `control/torque_pipeline.py` (**hardware code**) |
-| Human model behavior | `exo_rl/sim/human.py` |
+| Human model behavior | `exo_rl/sim/muscle_human.py` (`human:` in the config) |
 | Training algorithm | `exo_rl/agents/td3.py` (update rule) and `exo_rl/training.py` (loop) |
 | Evaluation metrics | `exo_rl/evaluation.py` |
 
 ## Conventions
 
 - **Joint order.** Human: `hip_l, knee_l, ankle_l, hip_r, knee_r, ankle_r`
-  (`model_builder.HUMAN_JOINTS`). Exo: `hip_l, knee_l, hip_r, knee_r` (`EXO_JOINTS`);
+  (`subject.HUMAN_JOINTS`). Exo: `hip_l, knee_l, hip_r, knee_r` (`EXO_JOINTS`);
   `exo_env.EXO_IN_HUMAN` maps between them. Arrays follow these orders everywhere.
 - **Signs.** Torques and angles are in human convention: **+ = flexion**. Motor signs are
   converted only in `deploy/joint_map.py`.
@@ -98,5 +98,5 @@ between any two runs.
 - CI (`.github/workflows/ci.yml`) runs `pyflakes` and the full test suite on every pull request;
   a PR is merged only when the `tests` check is green.
 - Changing the reward? `tests/test_reward.py` pins down the formula; update those tests on purpose.
-- New option: config key with a comment and/or a CLI flag, plus a README line.
-- Don't commit `runs/` (except `runs/demo/`); training output is large.
+- New option: config key with a comment and/or a CLI flag, plus a line in the matching `docs/` page.
+- Don't commit `runs/`; training output is large.

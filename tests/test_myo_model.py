@@ -3,9 +3,8 @@ import mujoco
 import numpy as np
 import pytest
 
-pytest.importorskip("myo_sim")
-from exo_rl.sim.model_builder import SubjectParams  # noqa: E402
-from exo_rl.sim.myo_model import load_myolegs, summary  # noqa: E402
+from exo_rl.sim.myo_model import load_myolegs, summary
+from exo_rl.sim.subject import SubjectParams
 
 
 def test_myolegs_loads_with_exo_joints():
@@ -122,16 +121,11 @@ def _myo_env():
     import yaml
     from exo_rl.envs.exo_env import ExoAssistEnv
     cfg = yaml.safe_load(open("configs/default.yaml"))
-    cfg["human"]["model"] = "myo"
     return ExoAssistEnv(cfg, seed=0), cfg
 
 
-def test_env_runs_on_myolegs_with_same_spaces():
+def test_env_runs_on_myolegs():
     env, cfg = _myo_env()
-    import yaml
-    from exo_rl.envs.exo_env import ExoAssistEnv
-    planar = ExoAssistEnv(yaml.safe_load(open("configs/default.yaml")), seed=0)
-    assert env.observation_space.shape == planar.observation_space.shape     # policies are interchangeable
     obs, _ = env.reset(seed=0, options={"nominal": True, "task": "squat"})
     for _ in range(30):
         obs, r, term, trunc, info = env.step(np.zeros(4))
@@ -148,13 +142,12 @@ def test_env_exo_torque_reaches_myolegs_joints():
     assert force[0] > 1.0 and np.allclose(force[1:], 0.0)                  # hip_l motor pushes (rate-limited)
 
 
-def test_myo_env_rejects_partial_effort_joints():
+def test_env_rejects_configs_of_the_removed_planar_human():
     import yaml
     from exo_rl.envs.exo_env import ExoAssistEnv
     cfg = yaml.safe_load(open("configs/default.yaml"))
-    cfg["human"]["model"] = "myo"
-    cfg["reward"]["effort_joints"] = ["hip", "knee"]
-    with pytest.raises(ValueError):
+    cfg["human"]["model"] = "torque"                 # as saved in the config of an older run
+    with pytest.raises(ValueError, match="no longer exists"):
         ExoAssistEnv(cfg, seed=0)
 
 

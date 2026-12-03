@@ -1,7 +1,7 @@
 """Plot training progress from a run's episodes.csv and eval.csv.
 
-    python scripts/plot_training.py --run runs/demo                      # -> runs/demo/training.png
-    python scripts/plot_training.py --run runs/demo --smooth 50          # heavier smoothing
+    python scripts/plot_training.py --run runs/mk1                      # -> runs/mk1/training.png
+    python scripts/plot_training.py --run runs/mk1 --smooth 50          # heavier smoothing
     python scripts/plot_training.py --run runs/a runs/b --out cmp.png    # compare runs
 
 One run: smoothed total reward per episode, smoothed human effort, and eval effort reduction per task,
@@ -21,7 +21,7 @@ from exo_rl.plotting import plot_training  # noqa: E402
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--run", nargs="+", required=True, help="run folder(s), e.g. runs/demo; several = compare")
+    ap.add_argument("--run", nargs="+", required=True, help="run folder(s), e.g. runs/mk1; several = compare")
     ap.add_argument("--smooth", type=int, default=20, help="moving-average window in episodes (1 = off)")
     ap.add_argument("--out", default=None,
                     help="PNG path (default: <run>/training.png, or runs/compare_training.png for several runs)")

@@ -1,6 +1,6 @@
 """Export a trained policy for the real exoskeleton.
 
-    python scripts/export_policy.py --run runs/demo --height 1.78 --mass 72
+    python scripts/export_policy.py --run runs/mk1 --height 1.78 --mass 72
 
 Writes runs/<name>/export/:
     policy.pt            TorchScript actor (obs -> action in [-1, 1]); no training code needed
@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from exo_rl.agents.td3 import TD3Agent  # noqa: E402
 from exo_rl.control.torque_pipeline import LimbParams  # noqa: E402
 from exo_rl.sim.exo_hardware import ExoHardware  # noqa: E402
-from exo_rl.sim.model_builder import EXO_JOINTS, SubjectParams, segment_info  # noqa: E402
+from exo_rl.sim.subject import EXO_JOINTS, SubjectParams, segment_info  # noqa: E402
 from exo_rl.utils import load_config  # noqa: E402
 
 

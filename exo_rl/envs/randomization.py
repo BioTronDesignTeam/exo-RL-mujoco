@@ -18,9 +18,8 @@ class EpisodeParams:
     payload_mass: float
     payload_offset: tuple
     floor_friction: float
-    joint_damping: float
     human_gain_scale: float
-    exo_adaptation: float        # beta in human.py
+    exo_adaptation: float        # beta in sim/muscle_human.py
     latency_steps: int           # actuator delay in control steps
     torque_noise_frac: float
     sensor_noise: dict
@@ -33,7 +32,7 @@ def nominal(cfg: dict) -> EpisodeParams:
         height=subj["height"], mass=subj["mass"],
         payload_mass=pay["mass"] if pay["enabled"] else 0.0,
         payload_offset=tuple(pay["offset"]),
-        floor_friction=sim["floor_friction"], joint_damping=sim.get("joint_damping", 0.5),
+        floor_friction=sim["floor_friction"],
         human_gain_scale=1.0, exo_adaptation=hum.get("exo_adaptation", 1.0),
         latency_steps=0, torque_noise_frac=0.0,
         sensor_noise={"angle": 0.0, "velocity": 0.0, "gyro": 0.0, "accel": 0.0},
@@ -58,7 +57,6 @@ def sample(cfg: dict, rng: np.random.Generator) -> EpisodeParams:
         off = float(r.get("payload_offset_m", 0.0))
         p.payload_offset = tuple(np.asarray(p.payload_offset) + rng.uniform(-off, off, 3) * [1, 0, 1])
     p.floor_friction = u("floor_friction", [p.floor_friction, p.floor_friction])
-    p.joint_damping *= u("joint_damping_scale", [1.0, 1.0])
     p.human_gain_scale = u("human_gain_scale", [1.0, 1.0])
     p.exo_adaptation = u("exo_adaptation", [p.exo_adaptation, p.exo_adaptation])
     lo, hi = r.get("latency_steps", [0, 0])

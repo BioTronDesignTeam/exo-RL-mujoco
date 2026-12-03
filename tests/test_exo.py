@@ -6,18 +6,19 @@ import pytest
 from deploy.joint_map import MotorMap
 from exo_rl.envs.exo_env import ExoAssistEnv
 from exo_rl.sim.exo_hardware import ExoHardware
-from exo_rl.sim.model_builder import HumanExoModel, SubjectParams
+from exo_rl.sim.myo_model import MyoHumanExoModel
+from exo_rl.sim.subject import SubjectParams, segment_info
 
 
-@pytest.fixture(scope="module", params=["configs/exo_mk1_fa900.yaml", "configs/exo_mk1.yaml"])
-def exo(request):
-    return ExoHardware(request.param)        # the current exo and the previous MK1 (older runs use it)
+@pytest.fixture(scope="module")
+def exo():
+    return ExoHardware("configs/exo_mk1_fa900.yaml")
 
 
 def test_mass_is_conserved(exo):
     assert abs(exo.total_mass - exo.model.body_mass.sum()) < 1e-6
-    with_exo = HumanExoModel(SubjectParams(exo=exo)).model.body_mass.sum()
-    without = HumanExoModel(SubjectParams()).model.body_mass.sum()
+    with_exo = MyoHumanExoModel(SubjectParams(exo=exo)).model.body_mass.sum()
+    without = MyoHumanExoModel(SubjectParams()).model.body_mass.sum()
     assert abs(with_exo - without - exo.total_mass) < 1e-4
 
 
@@ -89,7 +90,6 @@ def test_env_with_exo_is_stable_and_costs_effort(cfg):
 
 
 def test_exo_feedforward_includes_exo_legs(exo):
-    from exo_rl.sim.model_builder import segment_info
     seg = segment_info(SubjectParams())
     lp = exo.limb_params(seg)
     assert np.isclose(lp["thigh_mass"], seg.thigh_mass + exo.group_mass("thigh", "l"))

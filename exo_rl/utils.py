@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import copy
 import os
 import time
 
@@ -37,10 +36,6 @@ def configure_torch_threads(requested: int, num_envs: int) -> int:
     if requested > 0:
         torch.set_num_threads(requested)
     return torch.get_num_threads()
-
-
-def deepcopy_cfg(cfg: dict) -> dict:
-    return copy.deepcopy(cfg)
 
 
 def atomic_write(path: str, write) -> None:

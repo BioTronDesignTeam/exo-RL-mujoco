@@ -1,7 +1,8 @@
 """Mount a CAD exoskeleton (URDF) on the human model.
 
 Each exo link becomes a rigid child body of the human segment it moves with:
-    pelvis group -> pelvis     thigh links -> thigh_l/r     shank links -> shank_l/r
+    pelvis group -> pelvis     thigh links -> femur_l/r     shank links -> tibia_l/r
+(sim/myo_model.py inserts them into the MyoLeg bones).
 with its CAD mass, center of mass, full inertia tensor, and mesh. The exo hip flexion axis
 is placed on the human hip joint and (with knee_mode: align_knee) the exo knee axis on the
 human knee. Exo torque is still applied at the human hip/knee joints, i.e. the coupling is
@@ -29,9 +30,9 @@ import numpy as np
 import yaml
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-HUMAN_HIP_Y = 0.09          # must match model_builder leg("l", 0.09)
-HUMAN_HIP_AXIS = np.array([0.0, -1.0, 0.0])    # + = flexion (model_builder hip axis)
-HUMAN_KNEE_AXIS = np.array([0.0, 1.0, 0.0])    # + = flexion (model_builder knee axis)
+HUMAN_HIP_Y = 0.09          # reference hip-center half width for anchor_lateral; body_offset() corrects to the model's
+HUMAN_HIP_AXIS = np.array([0.0, -1.0, 0.0])    # + = flexion, in the human frame (x forward, y left, z up)
+HUMAN_KNEE_AXIS = np.array([0.0, 1.0, 0.0])    # + = flexion, in the human frame
 
 
 def _axis(s: str) -> np.ndarray:

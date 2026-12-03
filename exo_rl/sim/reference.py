@@ -18,7 +18,7 @@ from typing import Callable
 
 import numpy as np
 
-from .model_builder import HUMAN_JOINTS
+from .subject import HUMAN_JOINTS
 
 
 def _pg(phi, mu, sigma):
@@ -195,7 +195,6 @@ class TabulatedMotion:
 
 
 _WALK = make_gait_table(trunk_deg=3.0)
-_FAST_WALK = make_gait_table(hip_amp=24.0, trunk_deg=5.0, stance=0.60)
 _BACK_WALK = make_gait_table(hip_mean=5.0, hip_amp=18.0, trunk_deg=0.0)
 # Extra test motions (not in the default training task list):
 # Grounded running: bent knees, fast cadence, one foot always down (no flight phase; this
@@ -207,7 +206,6 @@ _HIGH_KNEES_TRAVEL = make_gait_table(trunk_deg=5.0, stance=0.55, swing_knee=105.
 
 SYNTHETIC = {
     "walk": TableMotion("walk", 1.10, _WALK, trunk_deg=3.0),
-    "fast_walk": TableMotion("fast_walk", 0.85, _FAST_WALK, trunk_deg=5.0),
     "backward_walk": TableMotion("backward_walk", 1.30, _BACK_WALK, trunk_deg=0.0, reverse=True),
     # Grounded running has large trunk pitching moments; a firmer trunk helper keeps it stable.
     "jog": TableMotion("jog", 0.75, _JOG, trunk_deg=8.0, residual_overrides={"pitch_kp": 4000, "pitch_kd": 400}),

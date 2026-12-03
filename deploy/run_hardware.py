@@ -1,11 +1,11 @@
 """Real-time control loop for the physical exoskeleton.
 
-    python -m deploy.run_hardware --export runs/demo/export --sim     # dry run against the simulator
-    python -m deploy.run_hardware --export runs/demo/export           # real hardware (implement driver first)
+    python -m deploy.run_hardware --export runs/mk1/export --sim     # dry run against the simulator
+    python -m deploy.run_hardware --export runs/mk1/export           # real hardware (implement driver first)
 
 To connect your hardware, implement HardwareInterface for your motor drivers / IMUs
 (or a ROS 2 node that publishes/subscribes the same fields). read_sensors() must return
-the same dict layout as HumanExoModel.sensors():
+the same dict layout as MyoHumanExoModel.sensors():
 
     q_exo[4], qd_exo[4]      rad, rad/s   order hip_l, knee_l, hip_r, knee_r; + = flexion
     trunk_pitch              rad          + = forward lean (from pelvis IMU orientation filter)

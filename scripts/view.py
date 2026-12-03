@@ -1,9 +1,9 @@
 """Watch the simulated human wearing the exo, live in the MuJoCo viewer or as a video.
 
     python scripts/view.py --task squat                          # exo worn, unpowered
-    python scripts/view.py --run runs/demo --task walk           # trained policy drives the exo
+    python scripts/view.py --run runs/mk1 --task walk           # trained policy drives the exo
     python scripts/view.py --task circuit --speed 0.5
-    python scripts/view.py --run runs/demo --task squat --record squat.mp4   # no window needed
+    python scripts/view.py --run runs/mk1 --task squat --record squat.mp4   # no window needed
     python scripts/view.py --save-xml model.xml                  # dump the generated MJCF
 
 macOS: the live viewer needs `mjpython scripts/view.py ...` (installed with mujoco).

@@ -5,8 +5,7 @@ sim:
   timestep: 0.002            # physics step (500 Hz)
   control_dt: 0.01           # policy / pipeline rate (100 Hz); match your hardware loop
   episode_seconds: 6.0
-  floor_friction: 1.0        # applied to floor AND feet
-  joint_damping: 0.5
+  floor_friction: 1.0        # floor; MuJoCo uses the larger of floor and foot (1.0) friction
 
 subject:                     # nominal pilot (randomized below)
   height: 1.75
@@ -37,16 +36,15 @@ tasks:
     - [backward_walk, walk]
   blend_seconds: 0.5
 
-human:                       # Level-1 active human model (see exo_rl/sim/human.py)
-  model: torque              # torque: planar torque-driven human | myo: MyoLeg muscles (myo-sim)
+human:                       # muscle-driven MyoLeg pilot (exo_rl/sim/muscle_human.py, exo_rl/sim/myo_model.py)
   kp: {hip: 800, knee: 800, ankle: 600}
   kd: {hip: 60, knee: 50, ankle: 30}
   ki: {hip: 1200, knee: 1200, ankle: 800}
   integral_limit_frac: 0.5
-  max_torque: {hip: 180, knee: 180, ankle: 150}   # Nm at 75 kg, scaled with mass
+  max_torque: {hip: 180, knee: 180, ankle: 150}   # Nm at 75 kg, scaled with mass; bounds the integral term (muscles set the real limits)
   exo_adaptation: 1.0                             # beta: 1 = human fully offloads exo torque
   residual: {x_kv: 500, pitch_kp: 2000, pitch_kd: 200}
-  muscle:                    # human.model: myo only (exo_rl/sim/muscle_human.py)
+  muscle:                    # static optimization settings (exo_rl/sim/muscle_human.py)
     effort: mean             # mean: mean activation^2 | strength_weighted: weighted by muscle peak force
     hold_kp: 400.0           # hip adduction/rotation, subtalar, MTP held at 0 (or the balance shift)
     hold_kd: 40.0
@@ -88,7 +86,6 @@ reward:
   tracking_sigma_deg: 10
   w_smooth: 0.5
   w_magnitude: 0.05
-  effort_joints: [hip, knee, ankle]   # joints counted as effort in the reward; [hip, knee] skips ankles
 
 termination:
   max_joint_error_deg: 45
@@ -101,7 +98,6 @@ randomization:
   payload_mass_scale: [0.95, 1.05]
   payload_offset_m: 0.03
   floor_friction: [0.7, 1.2]
-  joint_damping_scale: [0.7, 1.3]
   human_gain_scale: [0.8, 1.2]
   exo_adaptation: [0.6, 1.0]
   latency_steps: [0, 2]            # 0-20 ms at 100 Hz

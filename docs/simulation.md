@@ -1,0 +1,105 @@
+# Simulation
+
+- [The virtual person](#person)
+- [Tasks](#tasks)
+- [Using recorded motions](#motions)
+- [The exo model](#exo)
+- [Good to know](#good-to-know)
+
+---
+
+<a id="person"></a>
+## The virtual person
+
+The person is **MyoLeg**: two legs and a pelvis with 80 muscles, from the `myo-sim` package
+(installed with `requirements.txt`). We add a simple rigid upper body, the 25 lb payload the ACE
+rules require, and the exo.
+
+**How it moves.** Every 2 ms, the person works out which muscle activations make its joints follow
+the reference motion (`exo_rl/sim/muscle_human.py`). If the exo pushes in the right direction, the
+person needs less from their muscles.
+
+**Effort** is the average of each muscle's activation squared. Lower is better, and it's what
+the reward tries to reduce.
+
+**Things to know:**
+
+- **Leg size is fixed.** Changing the person's height only changes the upper body.
+- **Hip helper.** The muscles alone can't keep the hips from rotating and spreading sideways while
+  squatting or stepping. A small helper torque holds them in place. It doesn't count as effort;
+  evaluation reports it as `hip_reserve_nm`. Settings: `human.muscle.hip_reserve` and
+  `hip_reserve_max_nm`.
+- **Balance helpers.** The model has no upper body or arms to balance with, so gentle helper forces
+  keep the trunk upright and the forward speed on track. They don't count as effort either.
+- **Speed.** About 90 simulation steps per second.
+
+All person settings are under `human:` in `configs/default.yaml`.
+
+> An earlier, simpler torque-driven person was removed. Run folders trained on it have
+> `human.model: torque` in their `config.yaml` and can no longer be loaded.
+
+---
+
+<a id="tasks"></a>
+## Tasks
+
+| Task | Moves | Trained by default | Notes |
+|---|---|---|---|
+| `squat` | in place | yes | ACE section 1 |
+| `high_knees` | in place | yes | ACE section 2 |
+| `quick_steps` | in place | yes | ACE section 3 |
+| `backward_walk` | backward | yes | ACE section 4 |
+| `walk` | forward | yes | |
+| `high_knees_travel` | forward | no | High knees while moving forward |
+| `jog` | forward | no | Running with one foot always down |
+
+- **Train on more or fewer tasks:** change `tasks.names` in the config.
+- **Chained tasks:** 30% of training episodes chain several tasks, blending from one to the next
+  over 0.5 s (`tasks.circuit_prob`, `tasks.blend_seconds`). Pairs listed in
+  `tasks.forbidden_transitions` are never chained.
+
+---
+
+<a id="motions"></a>
+## Using recorded motions
+
+By default the tasks use made-up (synthetic) motions from `exo_rl/sim/reference.py`. To use
+recorded ones:
+
+1. Put one CSV file per task in a folder, named after the task: `squat.csv`, `walk.csv`, ...
+   The format is described in `data/motions/README.md`.
+2. Train with `--set tasks.data_dir=data/motions`.
+
+A task without a CSV keeps its synthetic motion.
+
+---
+
+<a id="exo"></a>
+## The exo model
+
+The exo is described in `configs/exo_mk1_fa900.yaml`, which points to its URDF and meshes in
+`assets/exo_mk1_fa900/`. Its parts ride on the person's pelvis, thighs and shins with their real
+CAD masses. Motors at both hips and knees apply the controller's torque.
+
+To check the model, run `python scripts/exo_info.py`. It prints masses, how well the exo's joints
+line up with the person's, and the motor signs.
+
+**A new CAD export:**
+
+```bash
+python scripts/prepare_urdf.py <SolidWorks export folder> assets/<name>
+```
+
+This makes a MuJoCo-ready copy with simplified meshes. Then write a spec like
+`configs/exo_mk1_fa900.yaml` and point `exo_hardware.spec` in the config at it.
+
+---
+
+<a id="good-to-know"></a>
+## Good to know
+
+- **Compare, don't read absolute numbers.** Look at effort with the exo vs. without it.
+- **Wearing the exo costs effort.** Its weight makes the person work harder when it's switched
+  off. The controller has to make up for that before the wearer comes out ahead.
+- **Placeholders:** the synthetic motions, and the URDF's 10 Nm motor limit, which looks like a
+  CAD-exporter default. Set real actuator limits with `exo.max_torque`.

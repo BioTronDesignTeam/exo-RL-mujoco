@@ -15,7 +15,8 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from exo_rl.sim.exo_hardware import ExoHardware  # noqa: E402
-from exo_rl.sim.model_builder import HumanExoModel, SubjectParams  # noqa: E402
+from exo_rl.sim.myo_model import MyoHumanExoModel  # noqa: E402
+from exo_rl.sim.subject import SubjectParams  # noqa: E402
 
 
 def main():
@@ -27,7 +28,7 @@ def main():
     args = ap.parse_args()
 
     exo = ExoHardware(args.spec)
-    hm = HumanExoModel(SubjectParams(height=args.height, mass=args.mass, exo=exo, exo_quality="hi"))
+    hm = MyoHumanExoModel(SubjectParams(height=args.height, mass=args.mass, exo=exo, exo_quality="hi"))
     print(exo.report(hm.segments.thigh_len))
     total = hm.model.body_mass.sum()
     print(f"\nPilot {args.height} m / {args.mass} kg: model total {total:.1f} kg "

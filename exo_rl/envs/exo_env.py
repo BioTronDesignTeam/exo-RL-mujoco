@@ -4,10 +4,12 @@ One control step (control_dt, default 10 ms = 100 Hz):
   1. Pipeline turns the policy action into an exo torque command, using only the
      (noisy) sensor readings the hardware would have.
   2. Command passes through a randomized actuator latency + torque tracking noise.
-  3. The sim runs frame_skip physics substeps. Each substep, the human model computes
-     its own torque to follow the reference, offloading the exo torque it felt on the
-     previous control step (scaled by beta).
-  4. Reward = alive - human effort - tracking - smoothness - magnitude.
+  3. The sim runs frame_skip physics substeps. Each substep, the muscle-driven human
+     (sim/muscle_human.py on the MyoLeg model, sim/myo_model.py) solves for the muscle
+     activations that follow the reference, offloading the exo torque it felt on the
+     previous control step (scaled by beta). The exo torque is applied by its motors.
+  4. Reward = alive - muscle effort - tracking - smoothness - magnitude. Tracking is
+     measured against the balance-shifted reference the muscles follow.
 
 exo_mode (reset option or constructor arg) is for evaluation baselines:
   "policy"       normal operation
@@ -16,12 +18,6 @@ exo_mode (reset option or constructor arg) is for evaluation baselines:
 
 lean_info=True (training) returns only the small info fields training needs
 (reward_terms, task, terminated_reason, tau_needed), so vector-env workers pickle little.
-
-human.model (config) picks the simulated human: "torque" (default) is the planar torque-driven
-model (sim/model_builder.py + sim/human.py); "myo" is the MyoLeg musculoskeletal model
-(sim/myo_model.py + sim/muscle_human.py, needs myo-sim). With "myo", effort is the
-mean squared activation of the 80 muscles, the exo torque is applied by its motors, and tracking
-is measured against the balance-shifted reference the muscles follow.
 
 info["tau_needed"] (also self.tau_needed) is the torque the human needed at hip_l, knee_l,
 hip_r, knee_r before offloading any exo torque, averaged over the control step. It is
@@ -38,9 +34,10 @@ import numpy as np
 from ..control.observation import ObservationBuilder
 from ..control.torque_pipeline import ExoTorquePipeline, LimbParams
 from ..sim.exo_hardware import ExoHardware
-from ..sim.human import HumanController
-from ..sim.model_builder import HumanExoModel, SubjectParams
+from ..sim.muscle_human import MUSCLE_GROUPS, MuscleHumanController
+from ..sim.myo_model import MyoHumanExoModel, exo_actuator_ids
 from ..sim.reference import ReferenceTrajectory, load_motions
+from ..sim.subject import SubjectParams
 from . import randomization
 from .rewards import EffortReward
 
@@ -68,10 +65,9 @@ class ExoAssistEnv(gym.Env):
         hw = cfg.get("exo_hardware") or {}
         self.exo_hw = ExoHardware(hw["spec"]) if hw.get("enabled") else None
         self.exo_quality = hw.get("quality", "lo")       # set to "hi" before reset() for viewing
-        self.myo = cfg["human"].get("model", "torque") == "myo"
-        if self.myo and set(cfg["reward"].get("effort_joints", ["hip", "knee", "ankle"])) != {"hip", "knee", "ankle"}:
-            raise ValueError("reward.effort_joints must be [hip, knee, ankle] with human.model: myo "
-                             "(muscle effort is whole-body)")
+        if cfg["human"].get("model", "myo") != "myo":     # configs of runs from before the planar model was removed
+            raise ValueError(f"human.model {cfg['human']['model']!r} no longer exists; the human is MyoLeg "
+                             "(delete human.model from the config)")
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (self.obs_builder.dim,), np.float32)
         self.action_space = gym.spaces.Box(-1.0, 1.0, (4,), np.float32)
         self._build(randomization.nominal(cfg))
@@ -80,24 +76,18 @@ class ExoAssistEnv(gym.Env):
         self.ep = ep
         sp = SubjectParams(height=ep.height, mass=ep.mass, payload_mass=ep.payload_mass,
                            payload_offset=ep.payload_offset, floor_friction=ep.floor_friction,
-                           joint_damping=ep.joint_damping, timestep=float(self.cfg["sim"]["timestep"]),
+                           timestep=float(self.cfg["sim"]["timestep"]),
                            exo=self.exo_hw, exo_mass_scale=ep.exo_mass_scale, exo_quality=self.exo_quality)
-        if self.myo:
-            from ..sim.muscle_human import MuscleHumanController
-            from ..sim.myo_model import MyoHumanExoModel, exo_actuator_ids
-            self.hm = MyoHumanExoModel(sp)
-            self.human = MuscleHumanController(self.hm.model, self.cfg["human"], ep.mass)
-            self.exo_act = exo_actuator_ids(self.hm.model) if self.exo_hw is not None else None
-        else:
-            self.hm = HumanExoModel(sp)
-            self.human = HumanController(self.cfg["human"], ep.mass)
+        self.hm = MyoHumanExoModel(sp)
+        self.human = MuscleHumanController(self.hm.model, self.cfg["human"], ep.mass)
+        self.exo_act = exo_actuator_ids(self.hm.model) if self.exo_hw is not None else None
         self.human.set_randomization(ep.human_gain_scale, ep.exo_adaptation)
         if self.exo_hw is not None:     # feedforward compensates human leg + exo leg links
             self.limb = LimbParams(**self.exo_hw.limb_params(self.hm.segments, ep.exo_mass_scale))
         else:
             self.limb = LimbParams.from_segment_info(self.hm.segments)
         self.pipeline = ExoTorquePipeline(self.cfg["exo"], self.limb, self.control_dt)
-        self.reward_fn = EffortReward(self.cfg["reward"], self.human.tau_max, self.pipeline.tau_max)
+        self.reward_fn = EffortReward(self.cfg["reward"], self.pipeline.tau_max)
 
     def _make_reference(self, task: str | None) -> ReferenceTrajectory:
         tcfg = self.cfg["tasks"]
@@ -165,7 +155,7 @@ class ExoAssistEnv(gym.Env):
         self.obs_builder.reset()
         self.prev_action = np.zeros(4)
         self.tau_cmd_prev = np.zeros(4)
-        self.human_felt_exo = np.zeros(6)
+        self.human_felt_exo = np.zeros(4)
         self.latency = deque([np.zeros(4)] * ep.latency_steps)
         self.tau_needed = np.zeros(4)
         self.sensors = self._read_sensors()
@@ -188,12 +178,10 @@ class ExoAssistEnv(gym.Env):
             tau_applied = tau_cmd
         if self.ep.torque_noise_frac > 0:
             tau_applied = tau_applied * (1.0 + self.rng.normal(0, self.ep.torque_noise_frac, 4))
-        tau_exo_h = np.zeros(6)
-        tau_exo_h[EXO_IN_HUMAN] = tau_applied
 
         m, d, hm = self.hm.model, self.hm.data, self.hm
         dt = m.opt.timestep
-        effort_sq = np.zeros(6)
+        effort = 0.0
         tau_h_sum = np.zeros(6)
         tau_needed_sum = np.zeros(6)
         resid_sum = np.zeros(3)
@@ -202,40 +190,29 @@ class ExoAssistEnv(gym.Env):
         for k in range(self.frame_skip):
             ts = self.t + k * dt
             q, qd, qdd, trunk, trunk_d = self.ref.sample(ts)
-            if self.myo:
-                d.qfrc_applied[:] = 0.0
-                act, tau_h = self.human.compute(d, q, qd, qdd, trunk, trunk_d, self._v_ref(ts),
-                                                self.human_felt_exo[EXO_IN_HUMAN], dt)
-                if self.exo_act is not None:
-                    d.ctrl[self.exo_act] = tau_applied
-                else:
-                    d.qfrc_applied[hm.exo_dof] += tau_applied
-                tau_res = self.human.root_residual[[0, 2, 4]]           # x, z, pitch, as the planar model's
-                mujoco.mj_step(m, d)
-                effort_sq += self.human.effort(act)
-                groups_sum = groups_sum + self.human.group_activation(act)
-                reserve_sum = reserve_sum + np.abs(self.human.hip_reserve)
-            else:
-                tau_h, tau_res = self.human.compute(hm, q, qd, qdd, trunk, trunk_d, self._v_ref(ts),
-                                                    self.human_felt_exo, dt)
-                d.qfrc_applied[:] = 0.0
-                d.qfrc_applied[hm.human_dof] += tau_h + tau_exo_h
-                d.qfrc_applied[hm.root_dof] += tau_res
-                mujoco.mj_step(m, d)
-                effort_sq += (tau_h / self.human.tau_max) ** 2
+            d.qfrc_applied[:] = 0.0
+            act, tau_h = self.human.compute(d, q, qd, qdd, trunk, trunk_d, self._v_ref(ts),
+                                            self.human_felt_exo, dt)
+            if self.exo_act is not None:
+                d.ctrl[self.exo_act] = tau_applied
+            else:                                # no CAD exo mounted: apply the torque directly
+                d.qfrc_applied[hm.exo_dof] += tau_applied
+            tau_res = self.human.root_residual[[0, 2, 4]]           # forward, vertical, pitch
+            mujoco.mj_step(m, d)
+            effort += self.human.effort(act)
+            groups_sum = groups_sum + self.human.group_activation(act)
+            reserve_sum = reserve_sum + np.abs(self.human.hip_reserve)
             tau_h_sum += tau_h
             tau_needed_sum += self.human.tau_needed
             resid_sum += np.abs(tau_res)
-        self.human_felt_exo = tau_exo_h          # human reacts one control step later
+        self.human_felt_exo = tau_applied        # human reacts one control step later
         self.tau_needed = tau_needed_sum[EXO_IN_HUMAN] / self.frame_skip
         self.t += self.control_dt
         self.steps += 1
 
-        q_ref, _, _, _, _ = self.ref.sample(self.t)
-        if self.myo:
-            q_ref = self.human.q_target
+        q_ref = self.human.q_target              # the balance-shifted reference the muscles follow
         q_err = d.qpos[hm.human_qpos] - q_ref
-        reward, terms = self.reward_fn(effort_sq / self.frame_skip, q_err, tau_cmd, self.tau_cmd_prev)
+        reward, terms = self.reward_fn(effort / self.frame_skip, q_err, tau_cmd, self.tau_cmd_prev)
         self.tau_cmd_prev = tau_cmd
         self.prev_action = action
 
@@ -267,9 +244,7 @@ class ExoAssistEnv(gym.Env):
             "raw_sensors": self.sensors,
             "tau_needed": self.tau_needed,
             "terminated_reason": reason,
+            "muscle_groups": dict(zip(MUSCLE_GROUPS, groups_sum / self.frame_skip)),   # mean activation per group
+            "hip_reserve_abs": reserve_sum / self.frame_skip,   # Nm: hip adduction/rotation l, r (not effort)
         }
-        if self.myo:                         # mean activation per muscle group over the control step
-            from ..sim.muscle_human import MUSCLE_GROUPS
-            info["muscle_groups"] = dict(zip(MUSCLE_GROUPS, groups_sum / self.frame_skip))
-            info["hip_reserve_abs"] = reserve_sum / self.frame_skip   # Nm: hip adduction/rotation l, r (not effort)
         return obs, float(reward), terminated, truncated, info

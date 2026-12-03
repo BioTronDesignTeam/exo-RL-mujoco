@@ -138,7 +138,7 @@ def style_axis(ax, title: str, ylabel: str) -> None:
 
 
 def run_name(run_dir: str) -> str:
-    """Folder name of a run, e.g. "demo" for runs/demo/ (used in titles and legends)."""
+    """Folder name of a run, e.g. "mk1" for runs/mk1/ (used in titles and legends)."""
     return os.path.basename(os.path.normpath(run_dir))
 
 

@@ -5,7 +5,7 @@ import torch
 from deploy.controller import DeployController
 from exo_rl.agents.td3 import TD3Agent
 from exo_rl.envs.exo_env import ExoAssistEnv
-from exo_rl.sim.model_builder import EXO_JOINTS
+from exo_rl.sim.subject import EXO_JOINTS
 
 
 def test_env_and_deploy_controller_match(cfg):

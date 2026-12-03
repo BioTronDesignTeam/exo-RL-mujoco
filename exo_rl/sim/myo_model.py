@@ -1,15 +1,16 @@
 """Musculoskeletal human model (MyoLeg from MyoSuite's myo-sim package).
 
-First step of the musculoskeletal integration: load the MyoLeg model (bilateral legs + pelvis,
-80 muscle-tendon units, derived from Rajagopal et al.'s gait model) so it can later replace the
-torque-driven human in exo_rl/sim/human.py. Given SubjectParams it adds a rigid upper body and the
-payload on the pelvis, and the CAD exo if p.exo is set: its links ride on the pelvis, femurs, and
-tibias, and four motors drive hip flexion and knee flexion.
+The simulated pilot: MyoLeg (bilateral legs + pelvis, 80 muscle-tendon units, derived from
+Rajagopal et al.'s gait model), driven by exo_rl/sim/muscle_human.py. Given SubjectParams it adds a
+rigid upper body and the payload on the pelvis, and the CAD exo if p.exo is set: its links ride on
+the pelvis, femurs, and tibias, and four motors drive hip flexion and knee flexion.
 
 The myo-sim package ships the model's parts (bone chain, muscles, tendons, mesh assets) but no
 top-level file; myolegs_xml() assembles them the same way MyoSuite's myolegs_with_torso.xml
 does, on our own floor; MyoSuite's torso is not part of the pip package, so ours is a capsule
-sized like the planar model's trunk.
+TRUNK_LEN_FRAC of the subject's height long.
+
+Frames: the root frame (and every snippet inserted into the bones) is x forward, y left, z up.
 
 Install: myo-sim is in requirements.txt (Apache-2.0, needs mujoco >= 3.4)
 """
@@ -20,7 +21,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from exo_rl.sim.model_builder import HUMAN_JOINTS, IMU_SITES, TRUNK_LEN_FRAC, SegmentInfo, SubjectParams
+from exo_rl.sim.subject import HUMAN_JOINTS, IMU_SITES, TRUNK_LEN_FRAC, SegmentInfo, SubjectParams
 
 
 def myo_models_dir() -> Path:
@@ -33,8 +34,8 @@ def myo_models_dir() -> Path:
 EXO_JOINTS = {"hip_l": "hip_flexion_l", "knee_l": "knee_angle_l", "hip_r": "hip_flexion_r", "knee_r": "knee_angle_r"}
 # MyoLeg bodies use OpenSim axes (x forward, y up, z right); the exo snippets use x forward, y left, z up.
 TO_OPENSIM = "0.70711 -0.70711 0 0"
-# MyoLeg faces world -y; turned 90 deg so it faces +x like the planar model (the root frame is then
-# x forward, y left, z up, and root orientation errors read as pitch about y, roll about x).
+# MyoLeg faces world -y; turned 90 deg so it faces +x (the root frame is then x forward, y left,
+# z up, and root orientation errors read as pitch about y, roll about x).
 FACE_X = "0.70711 0 0 0.70711"
 # Hip centers in the MyoLeg pelvis frame (femur_l/r body pos) and femur length (tibia body pos).
 HIP_CENTER = (-0.056276, -0.07849, 0.07726)
@@ -44,13 +45,13 @@ MYOLEGS_MASS = 37.8227               # legs + pelvis, kg
 
 
 def _frame(name: str, pos: str, children: str) -> str:
-    """Child body in the planar model's axes (x forward, y left, z up)."""
+    """Child body in the root frame's axes (x forward, y left, z up)."""
     return f'\n<body name="{name}" pos="{pos}" quat="{TO_OPENSIM}">{children}</body>'
 
 
 def _hip_frame(p: SubjectParams, exo_pelvis: str) -> str:
     """Rigid upper body, payload, and exo pelvis parts, in a frame at the hip centers' midpoint
-    (the planar model's pelvis origin, so payload offsets and exo parts carry over unchanged)."""
+    (the origin of payload offsets and of the exo's pelvis parts)."""
     torso_mass = p.mass - MYOLEGS_MASS
     if torso_mass <= 0:
         raise ValueError(f"subject mass {p.mass} kg must exceed the MyoLeg legs + pelvis ({MYOLEGS_MASS:.1f} kg)")
@@ -63,7 +64,7 @@ def _hip_frame(p: SubjectParams, exo_pelvis: str) -> str:
         ox, oy, oz = p.payload_offset
         payload = (f'<body name="payload" pos="{ox:.4f} {oy:.4f} {oz:.4f}"><geom type="box" size="0.08 0.12 0.10" '
                    f'mass="{p.payload_mass:.4f}" contype="0" conaffinity="0" rgba=".9 .2 .2 1"/></body>')
-    imu = '<site name="imu_pelvis" pos="-0.1 0 0.05" size="0.01"/>'      # as in the planar model
+    imu = '<site name="imu_pelvis" pos="-0.1 0 0.05" size="0.01"/>'      # on the back of the waist band
     hx, hy, _ = HIP_CENTER
     return _frame("hip_frame", f"{hx} {hy} 0", torso + payload + imu + exo_pelvis)
 
@@ -74,7 +75,7 @@ def _with_subject(chain: str, p: SubjectParams) -> str:
     if p.exo is not None:
         _, bodies = p.exo.mjcf_snippets(FEMUR_LEN, p.exo_mass_scale, p.exo_quality, hip_half_width=HIP_CENTER[2])
     inserts = {"pelvis": _hip_frame(p, bodies.get("pelvis", ""))}
-    for s in "lr":                     # thigh IMU mid-femur, front, in the planar model's axes
+    for s in "lr":                     # thigh IMU mid-femur, front
         inserts[f"femur_{s}"] = (f'\n<site name="imu_thigh_{s}" pos="0.05 {-0.5 * FEMUR_LEN:.4f} 0" '
                                  f'quat="{TO_OPENSIM}" size="0.01"/>')
     if p.exo is not None:
@@ -133,7 +134,11 @@ def myolegs_xml(p: SubjectParams | None = None) -> str:
 
 
 def load_myolegs(p: SubjectParams | None = None) -> mujoco.MjModel:
-    xml = myolegs_xml(p)
+    return compile_myolegs(myolegs_xml(p), p)
+
+
+def compile_myolegs(xml: str, p: SubjectParams | None = None) -> mujoco.MjModel:
+    """MjModel from myolegs_xml(p), with the exo meshes if p.exo is set."""
     if p is None or p.exo is None:
         return mujoco.MjModel.from_xml_string(xml)
     root = myo_models_dir().as_posix()           # exo meshes are looked up under MyoLeg's meshdir
@@ -147,19 +152,20 @@ def exo_actuator_ids(model: mujoco.MjModel) -> np.ndarray:
 
 
 class MyoHumanExoModel:
-    """MyoLeg counterpart of model_builder.HumanExoModel: same index lookups, set_pose, implied_speed,
-    and sensors, so ExoAssistEnv can run either model (config human.model: torque | myo).
+    """MjModel/MjData of the pilot wearing the exo, plus the index lookups, posing and sensors the
+    env needs.
 
-    human_qpos/human_dof are the six joints the planar model has (hip flexion, knee, ankle per side);
-    root_qpos/root_dof are the free joint's (x, z) entries, as the planar model's root_x, root_z.
-    The leg geometry is MyoLeg's fixed size: SubjectParams.height only sets the trunk length, and
-    joint_damping is not used (MyoLeg has its own). Floor friction applies to the floor; MuJoCo uses
+    human_qpos/human_dof are the six tracked joints (hip flexion, knee, ankle per side, HUMAN_JOINTS
+    order); root_qpos/root_dof are the free joint's forward (x) and vertical (z) entries.
+    The leg geometry is MyoLeg's fixed size: SubjectParams.height only sets the trunk length.
+    Floor friction applies to the floor; MuJoCo uses
     the larger of floor and foot friction, so values below the feet's 1.0 have no effect."""
 
     def __init__(self, params: SubjectParams):
         from .muscle_human import TRACKED
         self.params = params
-        self.model = load_myolegs(params)
+        self.xml = myolegs_xml(params)
+        self.model = compile_myolegs(self.xml, params)
         self.data = mujoco.MjData(self.model)
         m = self.model
         joint = lambda n: m.joint(n).id  # noqa: E731
@@ -196,7 +202,11 @@ class MyoHumanExoModel:
 
     def set_pose(self, q_human: np.ndarray, trunk_pitch: float, qd_human=None, root_vx: float = 0.0,
                  clearance: float = 0.0):
-        """Pose with the lowest foot touching the floor (see HumanExoModel.set_pose)."""
+        """Place the model in a pose with the lowest foot touching the floor.
+
+        root_vx: initial forward pelvis velocity. Use the motion's implied speed so gait
+        starts with consistent momentum instead of from rest.
+        """
         from .muscle_human import stand_on_floor
         m, d = self.model, self.data
         stand_on_floor(m, d, q_human, trunk_pitch)
@@ -231,7 +241,7 @@ class MyoHumanExoModel:
         return float(np.arctan2(R[0, 2], R[2, 2]))
 
     def sensors(self) -> dict:
-        """Raw sensor readings, in the planar model's layout."""
+        """Raw sensor readings, in the same layout the hardware provides (see deploy/)."""
         d = self.data
         s = {"q_exo": d.qpos[self.exo_qpos].copy(), "qd_exo": d.qvel[self.exo_dof].copy(),
              "trunk_pitch": self.trunk_pitch()}

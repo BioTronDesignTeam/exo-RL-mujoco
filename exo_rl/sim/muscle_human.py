@@ -1,17 +1,25 @@
 """Muscle-driven human for the MyoLeg model (static optimization).
 
-The musculoskeletal counterpart of human.py. Each physics step:
+The simulated pilot produces its own muscle activations to follow the reference motion. Each
+physics step:
 
     tau_needed = M(q)·qdd_ref + bias(q, qd) - f_ground + PID
     tau_human  = tau_needed - beta * tau_exo               (exo joints only)
     a          = argmin ||W (A a + tau_passive - tau_human)||^2 + reg * ||a||^2,   0 <= a <= 1
 
-Unlike human.py, f_ground (the joint torques from the last step's contact and constraint forces,
-what the body feels through the feet) is part of the inverse dynamics: the muscles carry body
-weight from the start instead of waiting for the integral term, which the saturating muscles
-can't afford. W weights the six tracked joints above the held ones.
+M(q)·qdd_ref and bias() (gravity + Coriolis) are inertial/gravity feedforward: the human "knows"
+its own body. f_ground (the joint torques from the last step's contact and constraint forces, what
+the body feels through the feet) is part of the inverse dynamics, so the muscles carry body weight
+from the start instead of waiting for the integral term, which the saturating muscles can't
+afford. W weights the six tracked joints above the held ones.
 
-The six joints of the planar model (hip flexion, knee, ankle per side) follow the reference;
+beta (exo_adaptation) models how well the human lets the exo help:
+    beta = 1.0  -> human instantly offloads exo torque: kinematics unchanged, effort drops.
+    beta = 0.0  -> human ignores the exo: exo torque perturbs motion, feedback fights it.
+Randomizing beta in training (see randomization.py) keeps the policy from relying on a perfectly
+cooperative human. The exo torque the human reacts to is one control step old (reaction delay).
+
+The six tracked joints (hip flexion, knee, ankle per side) follow the reference;
 hip adduction/rotation, subtalar, and MTP are held at 0. The muscles can't hold the hip ones while
 also tracking flexion (without help the hips end up against their adduction and rotation limits),
 so with hip_reserve a reserve torque (NOT human effort, reported as hip_reserve) supplies what the
@@ -32,26 +40,27 @@ Effort (config muscle.effort):
                        count in proportion to their size
 group_activation() gives the mean activation per muscle group (quads, glutes, ...) for reports.
 
-Balance: the reference angles were made for the planar body; on MyoLeg they put the whole-body
+Balance: the synthetic reference angles were designed for a simpler planar body; on MyoLeg they put the whole-body
 COM 4-6 cm behind the feet. update_balance() slowly (1 s) shifts the posture until the COM sits
 over the middle of the foot contacts: forward by ankle dorsiflexion with equal hip extension,
 sideways by opposite hip adduction. Tracking is against the shifted reference. While the reference
 moves (walk, backward walk) the shift decays to 0 instead (unless balance_when_moving): in gait the
 COM trails the front foot in every double support, so the correction would keep leaning forward.
 
-Root residuals (NOT human effort), as in human.py: a forward-velocity helper and a trunk
+Root residuals (NOT human effort, logged separately): a forward-velocity helper and a trunk
 orientation helper (pitch to the reference, roll and yaw to 0) standing in for the balance
 strategy a leg-only model lacks, plus lateral velocity damping; with com_damping the velocity
 helpers act on the COM, so a squat's hip shift isn't resisted. Vertical is unactuated, so the
-muscles carry body weight + payload. Helper loads match the planar model's (squat ~50 Nm pitch,
-high knees / quick steps ~200 Nm).
+muscles carry body weight + payload. Typical helper loads: squat ~50 Nm pitch, high knees /
+quick steps ~200 Nm. Large residuals mean the reference and the model disagree and the effort
+numbers are less trustworthy.
 """
 from __future__ import annotations
 
 import mujoco
 import numpy as np
 
-from .model_builder import HUMAN_JOINTS
+from .subject import HUMAN_JOINTS
 
 TRACKED = {"hip_l": "hip_flexion_l", "knee_l": "knee_angle_l", "ankle_l": "ankle_angle_l",
            "hip_r": "hip_flexion_r", "knee_r": "knee_angle_r", "ankle_r": "ankle_angle_r"}
@@ -102,9 +111,8 @@ class MuscleHumanController:
         self.ki0 = np.concatenate([per_joint(cfg["ki"]), np.zeros(n_held)]) * s
         self.i_limit = cfg.get("integral_limit_frac", 0.5) * np.concatenate(
             [per_joint(cfg["max_torque"]), np.zeros(n_held)]) * s
-        self.residual = dict(cfg["residual"])      # the env replaces this per motion, as for human.py
+        self.residual = dict(cfg["residual"])      # the env replaces this per motion (residual_overrides)
         self.residual_extra = {k: c[k] for k in ("residual_roll_kp", "residual_roll_kd", "residual_y_kv")}
-        self.tau_max = per_joint(cfg["max_torque"]) * s  # reward normalization only; muscles set the real limits
         self.mass_scale = s
         self.reg, self.iters = c["activation_reg"], int(c["solver_iters"])
         self.act_dyn, self.ground_tc = bool(c["activation_dynamics"]), float(c["ground_filter_s"])

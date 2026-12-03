@@ -1,9 +1,9 @@
 """Evaluate a trained policy against the exo-off and not-wearing-the-exo baselines.
 
-    python scripts/evaluate.py --run runs/demo                 # uses best.pt
-    python scripts/evaluate.py --run runs/demo --ckpt latest.pt --episodes 5
-    python scripts/evaluate.py --run runs/demo --randomized 10     # + 10 random pilots per task
-    python scripts/evaluate.py --run runs/demo --set human.model=myo --tag myo   # on the muscle model
+    python scripts/evaluate.py --run runs/mk1                  # uses best.pt
+    python scripts/evaluate.py --run runs/mk1 --ckpt latest.pt --episodes 5
+    python scripts/evaluate.py --run runs/mk1 --randomized 10      # + 10 random pilots per task
+    python scripts/evaluate.py --run runs/mk1 --set exo.alpha=0.5 --tag ff   # with a config override
 
 Writes to runs/<name>/eval_<ckpt>[_<tag>]/:
     summary.csv                per task and mode: effort, reduction vs off, tracking, torques
@@ -12,8 +12,8 @@ Writes to runs/<name>/eval_<ckpt>[_<tag>]/:
     effort_by_task.png         human effort with/without exo (the ACE-relevant plot)
     gait_<task>.png            hip/knee angle vs % cycle (sim vs reference) and human torque
                                with/without exo, for each cyclic task
-    muscle_groups.csv          muscle model (human.model: myo): mean activation per muscle group
-                               (quads, glutes, ..., shin) for no exo / exo off / policy
+    muscle_groups.csv          mean activation per muscle group (quads, glutes, ..., shin)
+                               for no exo / exo off / policy
     summary_randomized.csv     with --randomized N: the same comparison over N fixed random
                                pilots (body size, strength, latency, noise...), one episode each
 """
@@ -195,8 +195,8 @@ def main():
     ap.add_argument("--randomized", type=int, default=0, metavar="N",
                     help="also evaluate on N random pilots (tests adaptation across people)")
     ap.add_argument("--set", action="append", default=[],
-                    help="config override on top of the run's config, e.g. human.model=myo")
-    ap.add_argument("--tag", default="", help="suffix for the output folder, e.g. myo -> eval_best_myo")
+                    help="config override on top of the run's config, e.g. exo.alpha=0.5")
+    ap.add_argument("--tag", default="", help="suffix for the output folder, e.g. ff -> eval_best_ff")
     args = ap.parse_args()
 
     cfg = load_config(os.path.join(args.run, "config.yaml"), args.set)
@@ -212,10 +212,9 @@ def main():
     rows, traces = nominal_table(env, policy, tasks, args.episodes, no_exo)
     write_csv(rows, os.path.join(out_dir, "summary.csv"))
     print_nominal(rows, no_exo)
-    if any(k.startswith("act_") for k in rows[0]):
-        group_rows = muscle_group_table(rows, no_exo_full)
-        write_csv(group_rows, os.path.join(out_dir, "muscle_groups.csv"))
-        print_muscle_groups(group_rows)
+    group_rows = muscle_group_table(rows, no_exo_full)
+    write_csv(group_rows, os.path.join(out_dir, "muscle_groups.csv"))
+    print_muscle_groups(group_rows)
     if args.randomized:
         randomized_table(env, cfg, policy, tasks, args.randomized, out_dir)
 

@@ -1,0 +1,188 @@
+# Training
+
+- [Recommended way to train](#recommended)
+- [Run several simulations at once](#parallel)
+- [Warm start](#warm-start)
+- [Training on a remote machine (and Docker)](#remote)
+- [Common settings](#settings)
+- [Old benchmark](#benchmark)
+
+All settings live in `configs/default.yaml`, each with a comment. Change one for a single run with
+`--set KEY=VALUE`.
+
+---
+
+<a id="recommended"></a>
+## Recommended way to train
+
+Two steps: first a quick warm start, then reinforcement learning with 4 simulations in parallel.
+
+```bash
+python scripts/pretrain_bc.py --name bc --steps 80000
+python scripts/train.py --name ws --config runs/bc/config.yaml --init-from runs/bc/checkpoints/bc.pt --set train.num_envs=4 --set train.updates_per_step=0.25 --set train.eval_every=50000
+```
+
+Long runs can be split up: use `--max-minutes` to stop, and `--resume` to continue.
+
+---
+
+<a id="parallel"></a>
+## Run several simulations at once
+
+The virtual person is slow to simulate: about 90 steps per second per simulation. Running
+several simulations in parallel helps a lot:
+
+```bash
+python scripts/train.py --name mk1 --set train.num_envs=4 --set train.updates_per_step=0.25
+```
+
+- `train.num_envs=N` runs N simulations in separate processes. Don't use more than your CPU's
+  physical cores.
+- `train.updates_per_step` sets how much learning happens per collected step. Values below 1
+  learn less per step but collect experience much faster.
+- With several simulations, evaluation takes a big share of the time. `train.eval_every=50000`
+  evaluates less often.
+
+---
+
+<a id="warm-start"></a>
+## Warm start
+
+Starting reinforcement learning from a random controller is slow. A warm start gives it a sensible
+starting point first:
+
+1. **Teacher.** The simulator knows how much torque the person needs, so a "teacher" supplies a
+   share of it (`warmstart.teacher_fraction`, default 30%).
+2. **Copy.** A controller learns to imitate the teacher, but sees only the sensors the real exo has
+   (behavior cloning).
+3. **Reinforcement learning** continues from that copy.
+
+```bash
+python scripts/pretrain_bc.py --name bc
+python scripts/train.py --name ws --config runs/bc/config.yaml --init-from runs/bc/checkpoints/bc.pt --init-buffer runs/bc/checkpoints/bc_buffer.npz
+```
+
+To keep the untrained parts of the learner from wrecking the starting controller, `train.py` with
+`--init-from` does two things:
+
+- For the first `agent.actor_freeze_steps` steps, the controller itself is frozen. Only its
+  value estimates learn.
+- After that, a pull toward the starting controller (`agent.bc_weight`) fades out over
+  `agent.bc_decay_steps` down to `agent.bc_weight_min`.
+
+Keep `agent.bc_weight_min=0.5`. With 0, all three long test runs collapsed once the pull reached 0.
+
+`--init-from` also works for fine-tuning: after changing a setting such as reward weights, continue
+from an old run's `best.pt` instead of starting over. The network size and observation settings
+must stay the same.
+
+> **Known issue:** on the current virtual person, the teacher doesn't yet lower squat effort. See
+> [todo.md](todo.md).
+
+---
+
+<a id="remote"></a>
+## Training on a remote machine
+
+Long runs can go on a lab server or cloud machine (Linux, 8–16 CPU cores, no GPU needed), so your
+laptop can be off. After cloning the repository there:
+
+```bash
+bash scripts/remote_train.sh --name ws --minutes 120 --seeds "0 1 2" --detach
+tail -f runs/ws.log                                   # follow progress; you can log out
+scp -r user@SERVER:exo-RL-mujoco/runs/ws_s* runs/     # later, from your laptop
+```
+
+For each seed it runs the warm start, then reinforcement learning for `--minutes`, then
+`evaluate.py`. It sets up Python by itself the first time. Stop the cloud machine when it's done.
+
+The settings of our reported runs are saved in `configs/remote/reported.set`, so you can repeat them:
+
+```bash
+bash scripts/remote_train.sh --name rep --set-file configs/remote/reported.set --detach
+```
+
+**Docker** gives everyone the same environment (no window, CPU only). You don't need it if your
+Python setup works:
+
+```bash
+docker build -t exo-rl .
+docker run --rm exo-rl                                         # run the tests
+docker run --rm -v "$PWD/runs:/app/runs" exo-rl python scripts/train.py --name mk1 --max-minutes 60
+```
+
+**Several runs on one machine:** pass `--threads N`. Keep `runs × (threads + envs)` close to the
+number of cores. For example, use `--threads 4` for three runs with 8 simulations each on 32
+cores. Without it, each run assumes it has the whole machine and they slow each other down.
+
+---
+
+<a id="settings"></a>
+## Common settings
+
+Use them with `--set`, e.g. `--set train.num_envs=8`.
+
+**Training**
+
+| Setting | What it does |
+|---|---|
+| `train.total_steps=1000000` | How long to train |
+| `train.num_envs=8` | Simulations in parallel |
+| `train.updates_per_step=0.25` | Learning per collected step |
+| `train.eval_every=50000` | How often to evaluate |
+| `train.eval_async=true` | Evaluate in the background while training continues |
+| `train.best_metric=worst` | Choose `best.pt` by the worst task, so one task can't get worse unnoticed |
+| `agent.algo=ddpg` | DDPG instead of TD3 |
+| `agent.hidden=[128,128]` | A smaller, faster network |
+
+**Tasks and the person**
+
+| Setting | What it does |
+|---|---|
+| `"tasks.names=[squat, high_knees]"` | Which tasks to train on |
+| `tasks.circuit_order=ace` | Chained tasks follow the ACE course order |
+| `tasks.data_dir=data/motions` | Use recorded motions (see [simulation.md](simulation.md#motions)) |
+| `randomization.enabled=false` | The same standard person every episode |
+
+**Exo and reward**
+
+| Setting | What it does |
+|---|---|
+| `exo.max_torque=[60,60,60,60]` | Motor torque limits in Nm (hip_l, knee_l, hip_r, knee_r) |
+| `exo.alpha=0.5` | Add simple gravity help underneath the controller |
+| `exo.direction=[flexion_only,both,flexion_only,both]` | One-way actuators (e.g. cables) |
+| `exo_hardware.enabled=false` | Simulate without the exo |
+| `reward.w_effort=3.0` | How much the reward cares about muscle effort |
+| `warmstart.teacher_fraction=0.3` | Teacher strength in `pretrain_bc.py` |
+
+---
+
+<a id="benchmark"></a>
+## Old benchmark
+
+> These numbers were measured with an earlier, much simpler virtual person (a torque-driven
+> stick figure, since removed). Its simulation was about 5× faster than today's, so the speeds
+> and effort results below don't carry over. They still show which settings tend to help.
+
+8-thread laptop CPU, no GPU, 4 ACE tasks.
+
+**Speed** (steps per second while learning):
+
+| Simulations | `updates_per_step=1.0` | `updates_per_step=0.25` |
+|---|---|---|
+| 1 | 70 | 200 |
+| 4 | 93 | **294** |
+| 8 | 60 | 226 |
+
+**Results after 30 minutes**, compared with not wearing the exo (positive = the exo helps):
+
+| Run | squat | high_knees | quick_steps | backward_walk |
+|---|---|---|---|---|
+| A. from scratch, 1 simulation | −16.9% | −10.2% | −10.6% | −14.7% |
+| B. from scratch, 4 simulations | +2.3% | −6.3% | −22.5% | −10.1% |
+| C. warm start (3 min) + B | **+13.3%** | **−1.9%** | −21.1% | **−4.6%** |
+
+What we learned (one seed each, so small differences may be noise):
+
+- Parallel simulations with less learning per step collect much more experience and did better.
+- The warm start gave most of the gain within 3 minutes.

@@ -1,11 +1,7 @@
 __pycache__/
 *.pyc
 .pytest_cache/
-runs/*
-!runs/demo/
-runs/demo/resume/
-runs/demo/checkpoints/step_*.pt
-runs/demo/checkpoints/latest.pt
+runs/
 venv
 
 # raw SolidWorks URDF exports (prepared copies live in assets/, see scripts/prepare_urdf.py)
