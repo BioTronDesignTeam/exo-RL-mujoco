@@ -17,18 +17,18 @@ def mean_effort(env, task, gain, beta):
     return np.mean(eff[50:])
 
 
-# Known MyoLeg issues (hip + knee effort, vs exo off):
-#   squat, beta 1: helpful torque works (-23%), but opposing torque doesn't raise effort (-5%).
-#   high knees: helpful torque barely helps (beta 1: -3%) or hurts (beta 0.6: +5%).
+# Known MyoLeg issue (hip + knee effort, vs exo off): on squat at beta 1, helpful torque works
+# (-23%) but opposing torque doesn't raise effort (-5%).
 OPPOSING_DOESNT_HURT = pytest.mark.xfail(strict=True, reason="opposing exo torque doesn't raise effort")
-HIGH_KNEES = pytest.mark.xfail(strict=True, reason="exo torque doesn't lower effort on high knees")
 
 
 @pytest.mark.parametrize("task,beta", [
     pytest.param("squat", 1.0, marks=OPPOSING_DOESNT_HURT),
     ("squat", 0.6),
-    pytest.param("high_knees", 1.0, marks=HIGH_KNEES),
-    pytest.param("high_knees", 0.6, marks=HIGH_KNEES),
+    ("high_knees", 1.0),
+    ("high_knees", 0.6),
+    ("quick_steps", 1.0),
+    ("quick_steps", 0.6),
 ])
 def test_helpful_torque_reduces_effort(cfg, task, beta):
     cfg["randomization"]["enabled"] = False

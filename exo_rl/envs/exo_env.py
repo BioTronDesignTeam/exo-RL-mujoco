@@ -39,7 +39,7 @@ from ..control.torque_pipeline import ExoTorquePipeline, LimbParams
 from ..sim.exo_hardware import ExoHardware
 from ..sim.muscle_human import MUSCLE_GROUPS, MuscleHumanController
 from ..sim.myo_model import MyoHumanExoModel, exo_actuator_ids
-from ..sim.reference import ReferenceTrajectory, load_motions
+from ..sim.reference import ReferenceTrajectory, Tempo, load_motions
 from ..sim.subject import SubjectParams
 from . import randomization
 from .rewards import EffortReward
@@ -101,13 +101,18 @@ class ExoAssistEnv(gym.Env):
         if task is None and self.rng.random() < float(tcfg.get("circuit_prob", 0.0)):
             order = self._circuit_order(tcfg)
             lo, hi = tcfg.get("circuit_segment_seconds", [3.0, 5.0])
-            segs = [(self.motions[n], float(self.rng.uniform(lo, hi))) for n in order]
+            segs = [(self._motion(n), float(self.rng.uniform(lo, hi))) for n in order]
             return ReferenceTrajectory(segs, blend=blend)
         if task is not None and task not in self.motions:
             self.motions.update(load_motions([task], tcfg.get("data_dir")))
         name = task or str(self.rng.choice(self.task_names))
-        m = self.motions[name]
+        m = self._motion(name)
         return ReferenceTrajectory([(m, 1e9)], blend=blend, t_offset=float(self.rng.uniform(0, m.period)))
+
+    def _motion(self, name: str):
+        """The motion at this episode's tempo (randomization.tempo; 1 = its normal pace)."""
+        m = self.motions[name]
+        return m if self.ep.tempo == 1.0 else Tempo(m, self.ep.tempo)
 
     def _circuit_order(self, tcfg) -> list:
         """Task order for a chained episode: the ACE course order, or a random permutation

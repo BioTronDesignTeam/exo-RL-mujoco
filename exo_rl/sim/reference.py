@@ -211,8 +211,10 @@ SYNTHETIC = {
     "jog": TableMotion("jog", 0.75, _JOG, trunk_deg=8.0, residual_overrides={"pitch_kp": 4000, "pitch_kd": 400}),
     "high_knees_travel": TableMotion("high_knees_travel", 0.90, _HIGH_KNEES_TRAVEL, trunk_deg=5.0),
     "squat": PeriodicMotion("squat", 2.50, squat=True),
-    "high_knees": PeriodicMotion("high_knees", 0.70, _high_knees, trunk_deg=5.0),
-    "quick_steps": PeriodicMotion("quick_steps", 0.45, _quick_steps, trunk_deg=3.0),
+    # Medium paces: the exo (40 Nm, real mass) targets everyday-to-brisk speeds, not sprint drills.
+    # At the old 0.70 s / 0.45 s the person couldn't keep up and the exo couldn't help.
+    "high_knees": PeriodicMotion("high_knees", 1.00, _high_knees, trunk_deg=5.0),     # 60 lifts/min per leg
+    "quick_steps": PeriodicMotion("quick_steps", 0.65, _quick_steps, trunk_deg=3.0),  # 92 steps/min per leg
 }
 
 
@@ -228,6 +230,26 @@ def load_motions(names, data_dir: str | None = None) -> dict:
         else:
             raise ValueError(f"No motion '{n}' in {data_dir} and no synthetic fallback.")
     return motions
+
+
+class Tempo:
+    """A motion played `speed` times as fast (period / speed). Walking speed follows, because the
+    env derives it from the motion (implied_speed)."""
+
+    def __init__(self, motion, speed: float):
+        self.motion, self.speed = motion, float(speed)
+        self.name, self.period = motion.name, motion.period / self.speed
+
+    def angles(self, t):
+        return self.motion.angles(t * self.speed)
+
+    def phase(self, t):
+        return self.motion.phase(t * self.speed)
+
+    def __getattr__(self, k):              # residual_overrides etc. come from the motion
+        if k == "motion":
+            raise AttributeError(k)
+        return getattr(self.motion, k)
 
 
 def _smoothstep(x):

@@ -67,7 +67,7 @@ human:                       # muscle-driven MyoLeg pilot (exo_rl/sim/muscle_hum
 
 exo:                         # shared with hardware (exo_rl/control/torque_pipeline.py)
   joints: [hip_l, knee_l, hip_r, knee_r]
-  max_torque: [40, 40, 40, 40]      # Nm; set to your actuator limits
+  max_torque: [40, 40, 40, 40]      # Nm; the MkI FA900 hardware limit
   action_scale: [40, 40, 40, 40]
   rate_limit: 1500                  # Nm/s  (15 Nm per 10 ms step)
   direction: [both, both, both, both]   # or flexion_only / extension_only for cables
@@ -105,6 +105,7 @@ randomization:
   latency_steps: [0, 2]            # 0-20 ms at 100 Hz
   torque_noise_frac: 0.05
   exo_mass_scale: [0.95, 1.05]     # CAD masses are never exact
+  tempo: [0.8, 1.2]                # motion pace vs normal: the exo should help across a range of speeds
   sensor_noise: {angle: 0.005, velocity: 0.05, gyro: 0.05, accel: 0.2}
 
 agent:

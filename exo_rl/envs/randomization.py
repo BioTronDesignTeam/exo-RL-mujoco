@@ -24,6 +24,7 @@ class EpisodeParams:
     torque_noise_frac: float
     sensor_noise: dict
     exo_mass_scale: float = 1.0  # CAD exo link masses/inertias (if exo_hardware is enabled)
+    tempo: float = 1.0           # motion pace: 1.2 = 20% faster than the motion's normal pace
 
 
 def nominal(cfg: dict) -> EpisodeParams:
@@ -64,4 +65,5 @@ def sample(cfg: dict, rng: np.random.Generator) -> EpisodeParams:
     p.torque_noise_frac = float(r.get("torque_noise_frac", 0.0))
     p.sensor_noise = dict(r.get("sensor_noise", p.sensor_noise))
     p.exo_mass_scale *= u("exo_mass_scale", [1.0, 1.0])     # CAD uncertainty around the design mass
+    p.tempo = u("tempo", [1.0, 1.0])                         # last: earlier draws stay as before
     return p

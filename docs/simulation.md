@@ -54,15 +54,21 @@ All person settings are under `human:` in `configs/default.yaml`.
 <a id="tasks"></a>
 ## Tasks
 
-| Task | Moves | Trained by default | Notes |
-|---|---|---|---|
-| `squat` | in place | yes | ACE section 1 |
-| `high_knees` | in place | yes | ACE section 2 |
-| `quick_steps` | in place | yes | ACE section 3 |
-| `backward_walk` | backward | yes | ACE section 4 |
-| `walk` | forward | yes | |
-| `high_knees_travel` | forward | no | High knees while moving forward |
-| `jog` | forward | no | Running with one foot always down |
+| Task | Moves | Trained by default | Normal pace | Notes |
+|---|---|---|---|---|
+| `squat` | in place | yes | 2.5 s per squat | ACE section 1 |
+| `high_knees` | in place | yes | 60 lifts/min per leg | ACE section 2 |
+| `quick_steps` | in place | yes | 92 steps/min per leg | ACE section 3 |
+| `backward_walk` | backward | yes | 1.3 s per stride | ACE section 4 |
+| `walk` | forward | yes | 1.1 s per stride | |
+| `high_knees_travel` | forward | no | 0.9 s per stride | High knees while moving forward |
+| `jog` | forward | no | 0.75 s per stride | Running with one foot always down |
+
+- **Medium paces on purpose.** The exo (40 Nm, real mass) is meant to help across everyday-to-brisk
+  speeds, not sprint drills. At faster paces (the old 86 high-knee lifts/min) the virtual person
+  can't keep up with the motion, and 40 Nm makes no difference.
+- **Pace varies in training:** each episode plays the motions 20% slower to 20% faster
+  (`randomization.tempo`), so the controller learns to help across a range of speeds.
 
 - **Train on more or fewer tasks:** change `tasks.names` in the config.
 - **Chained tasks:** 30% of training episodes chain several tasks, blending from one to the next
@@ -112,5 +118,6 @@ This makes a MuJoCo-ready copy with simplified meshes. Then write a spec like
 - **Compare, don't read absolute numbers.** Look at effort with the exo vs. without it.
 - **Wearing the exo costs effort.** Its weight makes the person work harder when it's switched
   off. The controller has to make up for that before the wearer comes out ahead.
-- **Placeholders:** the synthetic motions, and the URDF's 10 Nm motor limit, which looks like a
-  CAD-exporter default. Set real actuator limits with `exo.max_torque`.
+- **Motor limit:** 40 Nm per joint, the real hardware limit (`exo.max_torque`). The URDF says
+  100 Nm, a CAD-exporter default that isn't used.
+- **Placeholders:** the synthetic motions.

@@ -5,24 +5,19 @@ things live.
 
 ## Simulation
 
-- [ ] **Make exo help reduce muscle effort on high knees.** Most important open problem.
-  - **Fixed for squat:** the simulated person used to react to the exo 10 ms late, which made
-    the hip muscles fight knee assistance. With the delay removed, helpful exo torque lowers
-    hip + knee effort on squat by 23–44%.
-  - **Still open:** on high knees, helpful torque barely helps (−3%) or hurts (+5%). The
-    warm-start teacher lowers squat effort by only 7%.
-  - **To check later:** evaluate a trained controller with the 10 ms delay switched back on,
-    to see whether it still helps a wearer who doesn't anticipate the exo perfectly.
-
-  The tests marked `xfail` in `tests/test_reward.py` and `tests/test_warmstart.py` track these.
-- [ ] **Fix the backward walk → high knees switch.** The person loses track of the motion during
-  the blend (`tests/test_sim.py::test_task_transition`). Training can still pick this pair.
+- [ ] **Re-check a trained controller with the 10 ms human reaction delay** switched back on, to
+  see whether it still helps a wearer who doesn't anticipate the exo perfectly.
+- [ ] **Squat at beta 1:** pushing against the person doesn't raise their effort (the `xfail` in
+  `tests/test_reward.py`). The warm-start teacher lowers nominal squat effort by only 7%
+  (`tests/test_warmstart.py`).
+- [ ] **Spikes in the walk motions.** The synthetic walk and backward walk have sudden jumps in
+  knee acceleration (up to ~2600 rad/s²). Smooth them in `exo_rl/sim/reference.py`.
 - [ ] **Real motions.** Replace the synthetic motions with recorded ones (see
   [simulation.md](simulation.md#motions)).
 - [ ] **Randomization ranges.** Check `randomization:` in the config against real measurements
   (people's sizes, actuator delay, torque noise) once hardware data exists.
-- [ ] **Motor limits.** The URDF's 10 Nm limit looks like a CAD-exporter default. Set the real
-  values.
+- [ ] **Motor rate limit.** The torque limit is 40 Nm (set). Check `exo.rate_limit` (1500 Nm/s)
+  against the real motors.
 
 ## Training
 

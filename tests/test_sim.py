@@ -29,11 +29,7 @@ def _transitions():
                                      "configs", "default.yaml"))["tasks"]
     forbidden = {tuple(x) for x in tasks.get("forbidden_transitions", [])}
     pairs = [p for p in itertools.permutations(tasks["names"], 2) if p not in forbidden]
-    # Known MyoLeg failure: tracking is lost shortly after the blend into high knees. It is not in
-    # tasks.forbidden_transitions, so training circuits can still contain it.
-    known = pytest.mark.xfail(strict=True, reason="MyoLeg loses tracking in this transition")
-    return [pytest.param(a, b, id=f"{a}->{b}", marks=known if (a, b) == ("backward_walk", "high_knees") else ())
-            for a, b in pairs]
+    return [pytest.param(a, b, id=f"{a}->{b}") for a, b in pairs]
 
 
 @pytest.mark.parametrize("a,b", _transitions())
@@ -61,10 +57,7 @@ def test_circuits_respect_forbidden_transitions(cfg):
     assert env._circuit_order(cfg["tasks"]) == ["squat", "high_knees", "quick_steps", "backward_walk"]
 
 
-# Pilot 7 loses tracking 2.9 s into a walk -> high knees -> quick steps circuit. Not strict: a
-# borderline case like this can differ between platforms.
-@pytest.mark.parametrize("seed", [pytest.param(s, marks=pytest.mark.xfail(reason="this random pilot loses tracking"))
-                                  if s == 7 else s for s in range(10)])
+@pytest.mark.parametrize("seed", range(10))
 def test_random_pilot_stays_stable(cfg, seed):
     env = ExoAssistEnv(cfg, seed=0)
     env.reset(seed=seed, options={"exo_mode": "off"})
@@ -102,3 +95,25 @@ def test_extra_motions_travel_forward(cfg, task, exo):
         *_, term, _, info = env.step(np.zeros(4))
         assert not term, f"{task} (exo={exo}) failed: {info['terminated_reason']}"
     assert (env.hm.data.qpos[env.hm.root_qpos[0]] - x0) / env.t > 0.3     # actually moves forward
+
+
+def test_tempo_plays_the_motion_faster_and_walks_faster(cfg):
+    from exo_rl.sim.reference import Tempo, load_motions
+    walk = load_motions(["walk"])["walk"]
+    fast = Tempo(walk, 1.25)
+    assert np.isclose(fast.period, walk.period / 1.25) and fast.name == "walk"
+    assert np.allclose(fast.angles(0.3)[0], walk.angles(0.3 * 1.25)[0])
+    env = ExoAssistEnv(cfg, seed=0)
+    assert env.hm.implied_speed(fast) > 1.2 * env.hm.implied_speed(walk)
+
+
+def test_tempo_is_randomized_per_episode_and_nominal_is_normal_pace(cfg):
+    env = ExoAssistEnv(cfg, seed=0)
+    tempos = []
+    for seed in range(5):
+        env.reset(seed=seed, options={"task": "squat"})
+        tempos.append(env.ep.tempo)
+        assert env.ref.segments[0][0].period == pytest.approx(2.5 / env.ep.tempo)
+    assert all(0.8 <= t <= 1.2 for t in tempos) and len(set(tempos)) == 5
+    env.reset(seed=0, options={"task": "squat", "nominal": True})
+    assert env.ep.tempo == 1.0
