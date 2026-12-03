@@ -17,7 +17,9 @@ it behaves the same given the same sensor readings.
    them in `deploy_config.json`. For the FA900: hip_l −1, knee_l +1, hip_r +1, knee_r −1.
    Verify them on the real exo.
 4. **Calibrate the zero positions** of the encoders in `configs/exo_mk1_fa900.yaml`
-   (`motor_zero_offsets`).
+   (`motor_zero_offsets`). The controller is trained to tolerate errors up to ±2° on the encoders,
+   ±3° of IMU mounting tilt and 10 ms of sensor delay (`randomization.sensor_bias`,
+   `sensor_latency_steps`). Stay within that, or widen the ranges and retrain.
 5. **Match your actuators.** Set `exo.max_torque`, `exo.rate_limit` and `sim.control_dt` to
    the real values, and retrain if they changed.
 6. **Test step by step.**

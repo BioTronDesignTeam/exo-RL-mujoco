@@ -4,6 +4,7 @@
 - [Tasks](#tasks)
 - [Using recorded motions](#motions)
 - [The exo model](#exo)
+- [Randomization](#randomization)
 - [Good to know](#good-to-know)
 
 ---
@@ -109,6 +110,28 @@ python scripts/prepare_urdf.py <SolidWorks export folder> assets/<name>
 
 This makes a MuJoCo-ready copy with simplified meshes. Then write a spec like
 `configs/exo_mk1_fa900.yaml` and point `exo_hardware.spec` in the config at it.
+
+---
+
+<a id="randomization"></a>
+## Randomization
+
+So the controller doesn't rely on one perfect person or perfect hardware, every training episode
+draws new values (`randomization:` in the config):
+
+| What varies | Range |
+|---|---|
+| Person: height, weight, strength | 1.60–1.90 m, 55–95 kg, ±20% |
+| How well the person cooperates with the exo (`beta`) | 0.6–1.0 |
+| Pace of the motions | 20% slower to 20% faster |
+| Payload, floor friction, exo mass | small ranges |
+| Motor delay, torque error | 0–20 ms, ±5% |
+| Sensor delay | 0–10 ms |
+| Sensor jitter | new every step |
+| Sensor errors fixed for the episode | encoder zero ±2°, IMU tilt ±3°, gyro bias, trunk-angle offset ±2° plus a slow ~1° drift |
+
+These ranges are educated guesses. Once the real exo is measured, center them on the measured
+values (see [todo.md](todo.md)).
 
 ---
 

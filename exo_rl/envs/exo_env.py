@@ -42,6 +42,7 @@ from ..sim.myo_model import MyoHumanExoModel, exo_actuator_ids
 from ..sim.reference import ReferenceTrajectory, Tempo, load_motions
 from ..sim.subject import SubjectParams
 from . import randomization
+from .randomization import IMUS
 from .rewards import EffortReward
 
 EXO_IN_HUMAN = [0, 1, 3, 4]      # exo joints (hip_l, knee_l, hip_r, knee_r) in human joint order
@@ -131,7 +132,22 @@ class ExoAssistEnv(gym.Env):
         return float(sum(wi * self.speeds[m.name] for wi, (m, _) in zip(w, self.ref.segments)))
 
     def _read_sensors(self) -> dict:
-        s = self.hm.sensors()
+        """What the controller sees: the true readings with this episode's fixed errors (sensor_bias),
+        per-step jitter (sensor_noise), and delayed by sensor_latency_steps."""
+        s = self._sensor_errors(self.hm.sensors())
+        self.sensor_queue.append(s)
+        return self.sensor_queue[0]
+
+    def _sensor_errors(self, s: dict) -> dict:
+        b, dt = self.ep.sensor_bias, self.control_dt
+        if b.pitch_drift > 0:                    # slow wander (Ornstein-Uhlenbeck, ~2 s time constant)
+            tc = 2.0
+            self.pitch_drift += -self.pitch_drift * dt / tc + b.pitch_drift * np.sqrt(2 * dt / tc) * self.rng.normal()
+        s["q_exo"] = s["q_exo"] + b.encoder
+        s["trunk_pitch"] = s["trunk_pitch"] + b.pitch + self.pitch_drift
+        for k in IMUS:
+            s[f"gyro_{k}"] = randomization.rotate(s[f"gyro_{k}"], b.imu_tilt[k]) + b.gyro[k]
+            s[f"acc_{k}"] = randomization.rotate(s[f"acc_{k}"], b.imu_tilt[k])
         n = self.ep.sensor_noise
         if any(v > 0 for v in n.values()):
             s["q_exo"] = s["q_exo"] + self.rng.normal(0, n["angle"], 4)
@@ -176,7 +192,12 @@ class ExoAssistEnv(gym.Env):
         self.tau_cmd_prev = np.zeros(4)
         self.latency = deque([np.zeros(4)] * ep.latency_steps)
         self.tau_needed = np.zeros(4)
-        self.sensors = self._read_sensors()
+        self.pitch_drift = self.rng.normal(0.0, ep.sensor_bias.pitch_drift) if ep.sensor_bias.pitch_drift > 0 else 0.0
+        self.sensor_queue = deque(maxlen=ep.sensor_latency_steps + 1)
+        first = self._sensor_errors(self.hm.sensors())
+        self.sensor_queue.extend([first] * ep.sensor_latency_steps)   # at the start, the old readings are this one
+        self.sensor_queue.append(first)
+        self.sensors = self.sensor_queue[0]
         obs = self.obs_builder(self.sensors, self.prev_action)
         return obs, {"task": self.ref.name, "params": ep}
 
