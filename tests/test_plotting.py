@@ -22,6 +22,14 @@ def test_load_run_skips_half_written_row_and_finds_best_step(tmp_path):
     assert load_run(make_run(tmp_path / "b", evals=False))[1] == {}  # no eval.csv
 
 
+def test_best_step_uses_score_column_when_present(tmp_path):
+    path = tmp_path / "c"
+    path.mkdir()
+    (path / "eval.csv").write_text("step,task,effort_reduction_pct,fail_rate,score_pct\n"
+                                   "10000,squat,20.0,0.0,5.0\n20000,squat,30.0,0.0,-3.0\n")
+    assert best_step(load_run(str(path))[1]) == (10000.0, 5.0)
+
+
 def test_best_step_follows_the_runs_best_metric(tmp_path):
     run = make_run(tmp_path / "a")
     assert best_metric(run) == "mean"                                # no config.yaml

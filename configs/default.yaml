@@ -133,7 +133,10 @@ train:
   eval_episodes: 5
   latest_every: 5000         # write checkpoints/latest.pt this often (also after every eval)
   eval_async: false          # true: evaluate in a background process while training continues
-  best_metric: mean          # best.pt by mean effort reduction over tasks | worst (worst task counts)
+  eval_randomized: true      # evaluate on randomized pilots (beta, delay, noise, size; same every time) | false: nominal
+  best_metric: mean          # best.pt by the mean task score | worst (worst task counts); see exo_rl/evaluation.py
+  best_smooth: 3             # best.pt by the score averaged over this many evaluations (1 = single evaluation)
+  keep_top: 5                # keep this many best checkpoints in checkpoints/top/ for scripts/final_check.py
   save_every: 50000
   device: auto
   num_envs: 1                # parallel simulation processes (AsyncVectorEnv); 1 = single env in this process

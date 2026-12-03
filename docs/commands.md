@@ -3,7 +3,8 @@
 Every script, what it does, and its options. Run them from the repository folder.
 
 - [train.py](#train) · [pretrain_bc.py](#pretrain_bc) · [view.py](#view) · [watch_training.py](#watch_training)
-- [plot_training.py](#plot_training) · [evaluate.py](#evaluate) · [export_policy.py](#export_policy)
+- [plot_training.py](#plot_training) · [evaluate.py](#evaluate) · [final_check.py](#final_check) ·
+  [export_policy.py](#export_policy)
 - [exo_info.py](#exo_info) · [run_hardware.py](#run_hardware) · [tests](#tests)
 
 Every script that takes `--config` and `--set` works the same way: `--config` picks a settings file
@@ -168,6 +169,30 @@ Results go to `runs/NAME/eval_best/`:
 
 ---
 
+<a id="final_check"></a>
+## `scripts/final_check.py`: pick the final controller
+
+```bash
+python scripts/final_check.py --run runs/mk1
+```
+
+Run it after training. It tests the run's best few checkpoints (`checkpoints/top/`) on the same
+new random people, each compared with themselves with the exo off, and picks the winner. See
+[training.md](training.md#best) for why.
+
+| Option | Default | What it does |
+|---|---|---|
+| `--run PATH` | required | The run |
+| `--ckpts FILE ...` | `checkpoints/top/` | Other candidates, e.g. `best.pt latest.pt` |
+| `--people N` | `20` | Random people per task (more: surer, slower) |
+| `--workers N` | one per CPU core | Processes in parallel |
+
+It prints each candidate's score, its worst task, and how far behind the winner it is ("close" =
+too close to call). It writes `runs/NAME/final_check.csv` and copies the winner to
+`checkpoints/final.pt`.
+
+---
+
 <a id="export_policy"></a>
 ## `scripts/export_policy.py`: package a controller for the real exo
 
@@ -178,7 +203,7 @@ python scripts/export_policy.py --run runs/mk1 --height 1.78 --mass 72
 | Option | Default | What it does |
 |---|---|---|
 | `--run PATH` | required | The run to export |
-| `--ckpt FILE` | `best.pt` | Which saved controller |
+| `--ckpt FILE` | `best.pt` | Which saved controller (`final.pt` after `final_check.py`) |
 | `--height M`, `--mass KG` | standard person | The real wearer's size (sets the gravity help) |
 
 It writes `runs/NAME/export/policy.pt` (the network) and `deploy_config.json` (settings and motor

@@ -117,6 +117,34 @@ cores. Without it, each run assumes it has the whole machine and they slow each 
 
 ---
 
+<a id="best"></a>
+## How `best.pt` is chosen
+
+During training, the controller is tested on the same 5 randomized people per task each time
+(different sizes, cooperation `beta`, delays, sensor noise), with the exo off and on. Each task
+gets a score:
+
+- **+** how much less the person pays: hip + knee muscle effort plus helper forces, weighted as in
+  the reward
+- **−** how much whole-body effort went *up*, if it did (moving work to the ankles doesn't count)
+- **−** 100 × the fraction of episodes where the person fell or lost the motion
+
+The score and its parts are in `eval.csv` (`score_pct`, `cost_reduction_pct`,
+`effort_reduction_pct`, `effort_all_reduction_pct`).
+
+- **`best.pt`** has the best score **averaged over the last 3 evaluations** (`train.best_smooth`),
+  so a checkpoint has to be good over a stretch of training, not once by luck.
+- **`checkpoints/top/`** keeps the 5 best (`train.keep_top`).
+
+5 people per task is a quick check, and the same 5 every time. **After training, pick the final
+controller on many new people:**
+
+```bash
+python scripts/final_check.py --run runs/mk1     # tests checkpoints/top/ -> checkpoints/final.pt
+```
+
+---
+
 <a id="settings"></a>
 ## Common settings
 
@@ -132,6 +160,7 @@ Use them with `--set`, e.g. `--set train.num_envs=8`.
 | `train.eval_every=50000` | How often to evaluate |
 | `train.eval_async=true` | Evaluate in the background while training continues |
 | `train.best_metric=worst` | Choose `best.pt` by the worst task, so one task can't get worse unnoticed |
+| `train.eval_randomized=false` | Evaluate on the standard person only (the easiest case) |
 | `agent.algo=ddpg` | DDPG instead of TD3 |
 | `agent.hidden=[128,128]` | A smaller, faster network |
 

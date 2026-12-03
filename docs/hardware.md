@@ -5,9 +5,10 @@ it behaves the same given the same sensor readings.
 
 ## Steps
 
-1. **Export the controller** for the real wearer's size:
+1. **Pick and export the controller** for the real wearer's size:
    ```bash
-   python scripts/export_policy.py --run runs/mk1 --height 1.78 --mass 72
+   python scripts/final_check.py --run runs/mk1          # picks the best on new people -> final.pt
+   python scripts/export_policy.py --run runs/mk1 --ckpt final.pt --height 1.78 --mass 72
    ```
 2. **Connect your motor drivers.** Fill in `HardwareInterface` in `deploy/run_hardware.py`:
    `connect`, `read_sensors`, `send_torque` and `disable`.

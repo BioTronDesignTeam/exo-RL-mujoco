@@ -47,7 +47,9 @@ def load_episodes(run_dir: str) -> dict:
 
 
 def load_eval(run_dir: str) -> dict:
-    """{task: {"step", "reduction", "fail"}} from <run_dir>/eval.csv, as numpy arrays.
+    """{task: {"step", "reduction", "fail", "score"}} from <run_dir>/eval.csv, as numpy arrays.
+    score is the checkpoint score per task (score_pct); runs from before it existed use
+    effort reduction - 100 x fail rate.
 
     eval.csv has one row per task per evaluation; each task's rows stay in step order.
     Returns {} when there is no eval.csv yet (before the first evaluation).
@@ -55,19 +57,21 @@ def load_eval(run_dir: str) -> dict:
     path = os.path.join(run_dir, "eval.csv")
     if not os.path.exists(path):
         return {}
-    by_task = defaultdict(lambda: {"step": [], "reduction": [], "fail": []})
+    by_task = defaultdict(lambda: {"step": [], "reduction": [], "fail": [], "score": []})
     with open(path, newline="") as f:
         for row in csv.DictReader(f):
             try:
                 step = float(row["step"])
                 reduction = float(row["effort_reduction_pct"])
                 fail = float(row["fail_rate"])
+                score = float(row["score_pct"]) if row.get("score_pct") else reduction - 100.0 * fail
             except (TypeError, ValueError):
                 continue
             t = by_task[row["task"]]
             t["step"].append(step)
             t["reduction"].append(reduction)
             t["fail"].append(fail)
+            t["score"].append(score)
     return {task: {k: np.array(v) for k, v in g.items()} for task, g in by_task.items()}
 
 
@@ -97,30 +101,39 @@ def best_metric(run_dir: str) -> str:
         return "mean"
 
 
-def eval_scores(ev: dict, metric: str = "mean") -> tuple[np.ndarray, np.ndarray]:
+def best_smooth(run_dir: str) -> int:
+    """The run's train.best_smooth from its config.yaml (1 if unset or unreadable)."""
+    try:
+        with open(os.path.join(run_dir, "config.yaml")) as f:
+            return max(1, int((yaml.safe_load(f) or {}).get("train", {}).get("best_smooth", 1)))
+    except (OSError, TypeError, ValueError):
+        return 1
+
+
+def eval_scores(ev: dict, metric: str = "mean", smooth: int = 1) -> tuple[np.ndarray, np.ndarray]:
     """(steps, checkpoint score) for every complete evaluation; empty arrays with no eval data.
 
     Same rule training uses to save best.pt (eval_score in exo_rl/evaluation.py):
-    mean: mean effort reduction over tasks minus 100 x mean fail rate;
-    worst: the same per task, worst task counts.
+    mean: mean task score; worst: the worst task's score; then averaged over the last `smooth`
+    evaluations (train.best_smooth).
     """
     if not ev:
         return np.array([]), np.array([])
     n = min(len(g["step"]) for g in ev.values())  # an eval still being written has fewer tasks
     steps = next(iter(ev.values()))["step"][:n]
-    if metric == "worst":
-        return steps, np.min([g["reduction"][:n] - 100.0 * g["fail"][:n] for g in ev.values()], axis=0)
-    reduction = np.mean([g["reduction"][:n] for g in ev.values()], axis=0)
-    fail = np.mean([g["fail"][:n] for g in ev.values()], axis=0)
-    return steps, reduction - 100.0 * fail
+    scores = [g["score"][:n] for g in ev.values()]
+    score = np.min(scores, axis=0) if metric == "worst" else np.mean(scores, axis=0)
+    trailing = [score[max(0, i - smooth + 1):i + 1].mean() for i in range(len(score))]
+    return steps, np.array(trailing)
 
 
-def best_step(ev: dict, metric: str = "mean") -> tuple[float, float] | None:
-    """Eval step with the highest checkpoint score, and that score; None with no eval data."""
-    steps, score = eval_scores(ev, metric)
+def best_step(ev: dict, metric: str = "mean", smooth: int = 1) -> tuple[float, float] | None:
+    """Eval step with the highest (smoothed) checkpoint score, and that score; None with no eval data."""
+    steps, score = eval_scores(ev, metric, smooth)
     if len(score) == 0:
         return None
-    i = int(np.argmax(score))
+    first = smooth - 1 if len(score) >= smooth else 0     # like training: full averages only, once there are any
+    i = first + int(np.argmax(score[first:]))
     return float(steps[i]), float(score[i])
 
 
@@ -189,7 +202,7 @@ def plot_run(run_dir: str, out: str, n: int = 20) -> str:
         axes[2].plot(g["step"], g["reduction"], color=task_color(task), linewidth=LINE_W, marker="o",
                      markersize=4, label=task)
     metric = best_metric(run_dir)
-    best = best_step(ev, metric)
+    best = best_step(ev, metric, best_smooth(run_dir))
     if best is not None:
         label = f"best.pt: step {best[0]:,.0f} ({metric} score {best[1]:.1f})"
         for ax in axes:
@@ -215,12 +228,12 @@ def plot_compare(run_dirs: list[str], out: str, n: int = 20) -> str:
         ep, ev = load_run(run_dir)
         color, name = COLORS[i % len(COLORS)], run_name(run_dir)
         draw_episode_curves(axes, ep, n, color, label=name if len(ep["step"]) else f"{name} (no episodes yet)")
-        metric = best_metric(run_dir)
-        steps, score = eval_scores(ev, metric)
+        metric, k = best_metric(run_dir), best_smooth(run_dir)
+        steps, score = eval_scores(ev, metric, k)
         if len(score) == 0:
             continue
         any_evals = True
-        best = best_step(ev, metric)
+        best = best_step(ev, metric, k)
         axes[2].plot(steps, score, color=color, linewidth=LINE_W, marker="o", markersize=4,
                      label=f"{name} (best.pt: step {best[0]:,.0f}" + (f", {metric})" if metric != "mean" else ")"))
         axes[2].plot(best[0], best[1], color=color, marker="*", markersize=14, linestyle="none")
@@ -234,7 +247,7 @@ def plot_compare(run_dirs: list[str], out: str, n: int = 20) -> str:
     else:
         no_evals_note(axes[2])
     style_axis(axes[2], "Evaluation: checkpoint score (★ = best.pt)",
-               "effort reduction − 100 × fail rate (%)")
+               "checkpoint score (see docs/training.md)")
     axes[2].set_xlabel("training step")
     return save_figure(fig, f"Training comparison: {', '.join(run_name(r) for r in run_dirs)}", out)
 

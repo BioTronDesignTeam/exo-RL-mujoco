@@ -2,15 +2,22 @@
 
 The headline metric is effort reduction (%) relative to exo-off, mirroring how ACE scores
 the Athletic Test. Tracking error, peak torque, and smoothness are reported alongside.
-Evaluation uses fixed seeds so runs are comparable, and by default the nominal pilot.
-With nominal=False each seed draws a randomized pilot (body, strength, latency, noise...);
-the draws don't depend on whether the exo is mounted, so the same seed gives the same pilot
-for exo on, exo off, and no exo.
+Evaluation uses fixed seeds so runs are comparable. With nominal=True it uses the nominal pilot
+(beta 1, no delay, no noise: the easiest case). With nominal=False each seed draws a randomized
+pilot (body, strength, beta, latency, noise...); the draws don't depend on whether the exo is
+mounted, so the same seed gives the same pilot for exo on, exo off, and no exo. Training
+evaluates on randomized pilots by default (train.eval_randomized).
+
+Checkpoint score per task (score_pct), what best.pt is chosen by:
+    reduction of the person's cost (w_effort * effort + w_helpers * helpers, as in the reward)
+    - how much whole-body effort went UP (if it did; shifting work to the ankles doesn't pay)
+    - 100 * fail rate
 """
 from __future__ import annotations
 
 import copy
 import os
+import shutil
 from typing import Callable, NamedTuple
 
 import numpy as np
@@ -69,59 +76,86 @@ def no_exo_effort(cfg: dict, tasks, episodes: int = 3, seed0: int = 1000, nomina
     return out
 
 
-def evaluate(env: ExoAssistEnv, policy, tasks, episodes: int = 3, seed0: int = 1000, baseline=None):
-    """Returns (per-task results, baseline effort dict). Baseline = exo off, cached if given."""
+BASELINE_KEYS = ("effort", "effort_all", "helpers")     # exo-off metrics the score compares against
+
+
+def reduction_pct(x: float, off: float) -> float:
+    return 100.0 * (1.0 - x / max(off, 1e-9))
+
+
+def person_cost(m: dict, reward_cfg: dict) -> float:
+    """What the person pays, weighted as in the reward: muscle effort + helper forces."""
+    return float(reward_cfg["w_effort"]) * m["effort"] + float(reward_cfg.get("w_helpers", 0.0)) * m["helpers"]
+
+
+def add_scores(agg: dict, b: dict, reward_cfg: dict) -> dict:
+    """Add the reductions vs exo off (baseline b) and the checkpoint score (score_pct) to agg,
+    the mean of a task's episodes (with fail_rate)."""
+    agg["effort_off"] = b["effort"]
+    agg["effort_reduction_pct"] = reduction_pct(agg["effort"], b["effort"])
+    agg["effort_all_reduction_pct"] = reduction_pct(agg["effort_all"], b["effort_all"])
+    agg["cost_reduction_pct"] = reduction_pct(person_cost(agg, reward_cfg), person_cost(b, reward_cfg))
+    agg["score_pct"] = (agg["cost_reduction_pct"] - max(0.0, -agg["effort_all_reduction_pct"])
+                        - 100.0 * agg["fail_rate"])
+    return agg
+
+
+def evaluate(env: ExoAssistEnv, policy, tasks, episodes: int = 3, seed0: int = 1000, baseline=None,
+             nominal: bool = True):
+    """Returns (per-task results, baseline). Baseline = exo off per task ({metric: value} for
+    BASELINE_KEYS), cached if given; it must come from the same seeds and `nominal`."""
     if baseline is None:
-        baseline = {t: np.mean([run_episode(env, None, t, "off", seed0 + i)["effort"] for i in range(episodes)])
-                    for t in tasks}
+        baseline = {}
+        for t in tasks:
+            eps = [run_episode(env, None, t, "off", seed0 + i, nominal=nominal) for i in range(episodes)]
+            baseline[t] = {k: float(np.mean([e[k] for e in eps])) for k in BASELINE_KEYS}
+    rcfg = env.cfg["reward"]
     results = {}
     for t in tasks:
-        eps = [run_episode(env, policy, t, "policy", seed0 + i) for i in range(episodes)]
+        eps = [run_episode(env, policy, t, "policy", seed0 + i, nominal=nominal) for i in range(episodes)]
         agg = {k: float(np.mean([e[k] for e in eps])) for k in eps[0] if k != "failed"}
         agg["fail_rate"] = float(np.mean([e["failed"] for e in eps]))
-        agg["effort_off"] = float(baseline[t])
-        agg["effort_reduction_pct"] = 100.0 * (1.0 - agg["effort"] / max(baseline[t], 1e-9))
-        results[t] = agg
+        results[t] = add_scores(agg, baseline[t], rcfg)
     return results, baseline
 
 
 def eval_score(results: dict, metric: str = "mean") -> float:
-    """Checkpoint-selection score from evaluate() results.
-    mean:  mean effort reduction - 100 * mean fail rate (default)
-    worst: the same per task, worst task counts (a regression on one task can't hide)"""
-    per_task = [v["effort_reduction_pct"] - 100.0 * v["fail_rate"] for v in results.values()]
-    if metric == "worst":
-        return float(min(per_task))
-    mean_red = float(np.mean([v["effort_reduction_pct"] for v in results.values()]))
-    return mean_red - 100.0 * float(np.mean([v["fail_rate"] for v in results.values()]))
+    """Checkpoint-selection score from evaluate() results (score_pct per task, see the top).
+    mean:  mean over tasks (default)
+    worst: the worst task counts (a regression on one task can't hide)"""
+    per_task = [v["score_pct"] for v in results.values()]
+    return float(min(per_task)) if metric == "worst" else float(np.mean(per_task))
 
 
-def evaluate_checkpoint(cfg: dict, path: str, tasks, episodes: int, baseline=None):
+def evaluate_checkpoint(cfg: dict, path: str, tasks, episodes: int, baseline=None, nominal: bool = True):
     """evaluate() for a saved checkpoint; runs in a background process (train.eval_async)."""
     import torch
 
     from .agents.td3 import TD3Agent
     torch.set_num_threads(1)
     agent = TD3Agent.load(path)
-    return evaluate(ExoAssistEnv(cfg, seed=0), lambda o: agent.act(o, 0.0), tasks, episodes, baseline=baseline)
+    return evaluate(ExoAssistEnv(cfg, seed=0), lambda o: agent.act(o, 0.0), tasks, episodes,
+                    baseline=baseline, nominal=nominal)
 
 
 class FinishedEval(NamedTuple):
     step: int                          # env step whose weights were evaluated
     results: dict                      # evaluate() output, per task
-    save_best: Callable[[str], None]   # save_best(path): write exactly those weights to path
+    save_to: Callable[[str], None]     # save_to(path): write exactly those weights to path (repeatable)
 
 
 class PeriodicEval:
     """Training-time evaluation, inline (default) or in one background process (async_=True).
-    The exo-off baseline is measured once and reused (self.baseline).
-    Async: the evaluated weights are saved to a pending file that becomes best.pt if they win.
+    The exo-off baseline is measured once and reused (self.baseline). Pilots are randomized
+    (fixed seeds, same pilots every time) unless train.eval_randomized is false.
+    Async: the evaluated weights are saved to a pending file, copied to best.pt / top/ if they win.
     If an evaluation is still running when the next is due, the newest one waits in a queue of
     one (an older queued one is dropped)."""
 
     def __init__(self, cfg, eval_env, tasks, episodes, ckpt_dir, async_=False):
         self.cfg, self.env, self.tasks, self.episodes, self.dir = cfg, eval_env, tasks, episodes, ckpt_dir
         self.baseline, self.pending, self.queued, self.pool = None, None, None, None
+        self.nominal = not bool(cfg["train"].get("eval_randomized", True))
         if async_:
             import multiprocessing
             from concurrent.futures import ProcessPoolExecutor
@@ -132,8 +166,8 @@ class PeriodicEval:
         (or queues) the evaluation and returns []; collect results with poll()."""
         if self.pool is None:
             res, self.baseline = evaluate(self.env, lambda o: agent.act(o, noise=0.0), self.tasks,
-                                          self.episodes, baseline=self.baseline)
-            return [FinishedEval(step, res, lambda path: agent.save(path, step))]
+                                          self.episodes, baseline=self.baseline, nominal=self.nominal)
+            return [FinishedEval(step, res, lambda path: agent.save(path, step))]   # used before the next update
         path = os.path.join(self.dir, f"eval_pending_{step}.pt")
         agent.save(path, step)
         if self.pending is None:
@@ -146,7 +180,8 @@ class PeriodicEval:
         return []
 
     def _submit(self, step, path):
-        fut = self.pool.submit(evaluate_checkpoint, self.cfg, path, self.tasks, self.episodes, self.baseline)
+        fut = self.pool.submit(evaluate_checkpoint, self.cfg, path, self.tasks, self.episodes, self.baseline,
+                               self.nominal)
         self.pending = (step, path, fut)
 
     def poll(self, wait=False) -> list[FinishedEval]:
@@ -156,14 +191,14 @@ class PeriodicEval:
             step, path, fut = self.pending
             self.pending = None
             res, self.baseline = fut.result()
-            out.append(FinishedEval(step, res, lambda best_path, src=path: os.replace(src, best_path)))
+            out.append(FinishedEval(step, res, lambda dst, src=path: shutil.copyfile(src, dst)))
             if self.queued is not None:
                 self._submit(*self.queued)
                 self.queued = None
         return out
 
     def discard(self, finished: list[FinishedEval]):
-        """Delete pending files of async results that did not become best.pt."""
+        """Delete the pending files of finished async results (winners were copied already)."""
         for ev in finished:
             p = os.path.join(self.dir, f"eval_pending_{ev.step}.pt")
             if os.path.exists(p):

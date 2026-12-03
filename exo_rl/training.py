@@ -7,7 +7,12 @@ One iteration of Trainer.run():
     3. learn     updates_per_step gradient updates per collected transition; with parallel envs
                  this runs WHILE the envs simulate (step_async ... step_wait)
     4. store     transitions go into the replay buffer; finished episodes go to episodes.csv
-    5. housekeep evaluation (eval.csv, best.pt), latest.pt / step_N.pt, --max-minutes stop
+    5. housekeep evaluation (eval.csv, best.pt, top/), latest.pt / step_N.pt, --max-minutes stop
+
+Checkpoint choice: each evaluation's score (exo_rl/evaluation.py) is averaged with the previous
+ones (train.best_smooth evaluations), so a checkpoint must be good over a stretch of training,
+not once by luck. best.pt has the best smoothed score; checkpoints/top/ keeps the train.keep_top
+best, the candidates for scripts/final_check.py.
 
 With the default config (num_envs=1, updates_per_step=1.0) training is reproducible bit for bit:
 one env, step -> store -> update, a fixed order of random draws. CONTRIBUTING.md ("Defaults
@@ -162,6 +167,7 @@ class Trainer:
 
         # Where training starts from: scratch, a checkpoint (+ prefilled buffer), or a snapshot.
         self.start, self.best, baseline, episode = 1, -np.inf, None, 0
+        self.score_hist, self.top = [], []                   # recent eval scores; [(smoothed score, step)]
         self.init_from, self.prefilled = init_from, 0
         if init_from and not resume:
             self.agent.init_from(init_from)                  # raises ValueError on shape mismatch
@@ -174,7 +180,11 @@ class Trainer:
         if resume:
             st = self._load_snapshot(device)
             self.start, episode, self.best = st["step"] + 1, st["episode"], st["best"]
+            self.score_hist = list(st.get("score_hist", []))
+            self.top = [tuple(x) for x in st.get("top", [])]
             baseline = st.get("baseline")
+            if baseline and not all(isinstance(v, dict) for v in baseline.values()):
+                baseline = None                              # old snapshot format: measure again
             self.init_from = st.get("init_from")             # keeps the warm-start schedule
             self.prefilled = st.get("prefilled", 0)
             np.random.seed(seed + self.start)
@@ -195,6 +205,9 @@ class Trainer:
                   f"steps; start_steps collected with the initial policy")
 
         self.best_metric = tr.get("best_metric", "mean")
+        self.best_smooth = max(1, int(tr.get("best_smooth", 1)))
+        self.keep_top = int(tr.get("keep_top", 0))
+        self.top_dir = os.path.join(self.ckpt_dir, "top")
         self.evaluator = PeriodicEval(cfg, eval_env, cfg["tasks"]["names"], int(tr["eval_episodes"]),
                                       self.ckpt_dir, async_=bool(tr.get("eval_async", False)))
         self.evaluator.baseline = baseline
@@ -277,21 +290,42 @@ class Trainer:
             self.agent.save(os.path.join(self.ckpt_dir, f"step_{step}.pt"), step)
 
     def _report(self, finished: list[FinishedEval]):
-        """Log finished evaluations to eval.csv and keep best.pt (by train.best_metric)."""
+        """Log finished evaluations to eval.csv; keep best.pt and top/ by the smoothed score."""
         for ev in finished:
             res = ev.results
             mean_red = float(np.mean([v["effort_reduction_pct"] for v in res.values()]))
             fail = float(np.mean([v["fail_rate"] for v in res.values()]))
             for t, v in res.items():
                 self.ev_log.write({"step": ev.step, "task": t, **{k: round(x, 4) for k, x in v.items()}})
-            print(f"[eval ] step {ev.step}: mean effort reduction {mean_red:+.1f}% | fail rate {fail:.2f} | "
-                  + " ".join(f"{t}:{v['effort_reduction_pct']:+.0f}%" for t, v in res.items()))
             score = eval_score(res, self.best_metric)
-            if score > self.best:
-                self.best = score
-                ev.save_best(os.path.join(self.ckpt_dir, "best.pt"))
-                print(f"[eval ] new best ({score:+.1f}, {self.best_metric})")
+            self.score_hist = (self.score_hist + [score])[-self.best_smooth:]
+            smooth = float(np.mean(self.score_hist))
+            print(f"[eval ] step {ev.step}: score {score:+.1f} (smoothed {smooth:+.1f}) | mean effort reduction "
+                  f"{mean_red:+.1f}% | fail rate {fail:.2f} | "
+                  + " ".join(f"{t}:{v['score_pct']:+.0f}" for t, v in res.items()))
+            # Until best_smooth evaluations exist the average is over fewer (noisier); those early
+            # ones rank below every full average, so they only hold best.pt until the first one.
+            key = smooth if len(self.score_hist) >= self.best_smooth else smooth - 1e6
+            self._keep_top(ev, key)
+            if key > self.best:
+                self.best = key
+                ev.save_to(os.path.join(self.ckpt_dir, "best.pt"))
+                print(f"[eval ] new best ({smooth:+.1f}, {self.best_metric})")
         self.evaluator.discard(finished)
+
+    def _keep_top(self, ev: FinishedEval, key: float):
+        """Keep the keep_top checkpoints with the best smoothed score in checkpoints/top/."""
+        if self.keep_top <= 0 or (len(self.top) >= self.keep_top and key <= min(self.top)[0]):
+            return
+        os.makedirs(self.top_dir, exist_ok=True)
+        ev.save_to(os.path.join(self.top_dir, f"step_{ev.step}.pt"))
+        self.top.append((key, ev.step))
+        if len(self.top) > self.keep_top:
+            worst = min(self.top)
+            self.top.remove(worst)
+            path = os.path.join(self.top_dir, f"step_{worst[1]}.pt")
+            if os.path.exists(path):
+                os.remove(path)
 
     def _save_snapshot(self, step: int):
         os.makedirs(self.snap_dir, exist_ok=True)
@@ -300,7 +334,9 @@ class Trainer:
         baseline = self.evaluator.baseline
         state = {"step": step, "episode": self.episodes.episode, "best": float(self.best),
                  "init_from": self.init_from, "prefilled": self.prefilled,
-                 "baseline": {k: float(v) for k, v in baseline.items()} if baseline else None}
+                 "score_hist": [float(s) for s in self.score_hist],
+                 "top": [[float(s), int(t)] for s, t in self.top],
+                 "baseline": {t: {k: float(x) for k, x in b.items()} for t, b in baseline.items()} if baseline else None}
 
         def write_state(tmp):
             with open(tmp, "w") as f:
