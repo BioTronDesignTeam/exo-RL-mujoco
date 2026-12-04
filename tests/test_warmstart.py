@@ -1,5 +1,4 @@
 import numpy as np
-import pytest
 import torch
 
 from exo_rl.agents.td3 import Actor, ReplayBuffer, TD3Agent
@@ -21,9 +20,6 @@ def test_tau_needed_is_exposed(cfg):
     assert "tau_needed" in lean.step(np.zeros(4))[4]
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Known MyoLeg issue: the teacher (30% of the needed torque) lowers squat effort by 7%, "
-    "short of the 10% this test asks for."))
 def test_teacher_lowers_effort_on_squat(cfg):
     env = ExoAssistEnv(cfg, seed=0)
     off = run_episode(env, None, "squat", "off", seed=2000)

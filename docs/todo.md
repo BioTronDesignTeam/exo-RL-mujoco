@@ -7,13 +7,10 @@ things live.
 
 - [ ] **Re-check a trained controller with the 10 ms human reaction delay** switched back on, to
   see whether it still helps a wearer who doesn't anticipate the exo perfectly.
-- [ ] **Squat at beta 1:** pushing against the person doesn't raise their effort (the `xfail` in
-  `tests/test_reward.py`). The warm-start teacher lowers nominal squat effort by only 7%
-  (`tests/test_warmstart.py`).
-- [ ] **Spikes in the walk motions.** The synthetic walk and backward walk have sudden jumps in
+- [ ] **Spikes in the walk motions.** The synthetic walk and backward walk (used with `tasks.data_dir=null`) have sudden jumps in
   knee acceleration (up to ~2600 rad/s²). Smooth them in `exo_rl/sim/reference.py`.
-- [ ] **Real motions.** Replace the synthetic motions with recorded ones (see
-  [simulation.md](simulation.md#motions)).
+- [ ] **Record quick steps.** It is the only task still synthetic (see
+  [simulation.md](simulation.md#motions)). More subjects than AB01 would also help.
 - [ ] **Randomization ranges.** Check `randomization:` in the config against real measurements
   (people's sizes, actuator delay, torque noise) once hardware data exists.
 - [ ] **Motor rate limit.** The torque limit is 40 Nm (set). Check `exo.rate_limit` (1500 Nm/s)

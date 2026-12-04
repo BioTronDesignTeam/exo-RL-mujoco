@@ -81,14 +81,18 @@ All person settings are under `human:` in `configs/default.yaml`.
 <a id="motions"></a>
 ## Using recorded motions
 
-By default the tasks use made-up (synthetic) motions from `exo_rl/sim/reference.py`. To use
-recorded ones:
+By default the tasks use **recorded motions** from `data/motions/gatech_ab01/` (Georgia Tech 2023
+dataset, subject AB01, CC BY 4.0): squat 1.9 s, high knees 0.65 s, backward walk 1.3 s, walk 1.1 s.
+`quick_steps` has no recording and stays synthetic. Checked in our simulation: the person tracks
+every motion (hip error 1-3 deg), and exo help lowers effort.
 
-1. Put one CSV file per task in a folder, named after the task: `squat.csv`, `walk.csv`, ...
-   The format is described in `data/motions/README.md`.
-2. Train with `--set tasks.data_dir=data/motions`.
+- **All synthetic:** `--set tasks.data_dir=null` (motions in `exo_rl/sim/reference.py`).
+- **Other recordings:** one CSV per task, named after the task (`squat.csv`, ...), format in
+  `data/motions/README.md`; `scripts/prepare_motions.py` turns a raw recording into a clean,
+  looping cycle. Train with `--set tasks.data_dir=<folder>`.
 
-A task without a CSV keeps its synthetic motion.
+A task without a CSV keeps its synthetic motion. The "Normal pace" column above is for the
+synthetic motions.
 
 ---
 

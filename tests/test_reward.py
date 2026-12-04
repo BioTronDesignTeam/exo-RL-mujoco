@@ -17,13 +17,8 @@ def mean_effort(env, task, gain, beta):
     return np.mean(eff[50:])
 
 
-# Known MyoLeg issue (hip + knee effort, vs exo off): on squat at beta 1, helpful torque works
-# (-23%) but opposing torque doesn't raise effort (-5%).
-OPPOSING_DOESNT_HURT = pytest.mark.xfail(strict=True, reason="opposing exo torque doesn't raise effort")
-
-
 @pytest.mark.parametrize("task,beta", [
-    pytest.param("squat", 1.0, marks=OPPOSING_DOESNT_HURT),
+    ("squat", 1.0),
     ("squat", 0.6),
     ("high_knees", 1.0),
     ("high_knees", 0.6),

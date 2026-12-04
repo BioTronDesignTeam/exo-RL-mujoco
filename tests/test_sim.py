@@ -113,7 +113,7 @@ def test_tempo_is_randomized_per_episode_and_nominal_is_normal_pace(cfg):
     for seed in range(5):
         env.reset(seed=seed, options={"task": "squat"})
         tempos.append(env.ep.tempo)
-        assert env.ref.segments[0][0].period == pytest.approx(2.5 / env.ep.tempo)
+        assert env.ref.segments[0][0].period == pytest.approx(env.motions["squat"].period / env.ep.tempo)
     assert all(0.8 <= t <= 1.2 for t in tempos) and len(set(tempos)) == 5
     env.reset(seed=0, options={"task": "squat", "nominal": True})
     assert env.ep.tempo == 1.0
