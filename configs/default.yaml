@@ -24,7 +24,8 @@ exo_hardware:                # CAD exoskeleton mounted on the human (exo_rl/sim/
 
 tasks:
   names: [squat, high_knees, quick_steps, backward_walk, walk]
-  data_dir: data/motions/gatech_ab01   # recorded motions (Georgia Tech, subject AB01); tasks without a CSV (quick_steps) stay synthetic; null = all synthetic
+  data_dir: data/motions     # recorded motions, one folder per task (data/motions/README.md); null = all synthetic
+  source: gatech_ab01        # which recording: <data_dir>/<task>/<source>.csv; tasks without one (quick_steps) stay synthetic
   # Extra test motions, selectable with --task / reset(options={"task": ...}) but not trained
   # on unless added to `names`: jog (grounded running), high_knees_travel (moves forward).
   extra_motions: [jog, high_knees_travel]

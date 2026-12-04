@@ -64,7 +64,7 @@ class ExoAssistEnv(gym.Env):
         tasks = cfg["tasks"]
         self.task_names = list(tasks["names"])
         extra = [n for n in tasks.get("extra_motions", []) if n not in self.task_names]
-        self.motions = load_motions(self.task_names + extra, tasks.get("data_dir"))
+        self.motions = load_motions(self.task_names + extra, tasks.get("data_dir"), tasks.get("source"))
         self.obs_builder = ObservationBuilder(cfg["observation"], self.control_dt)
         hw = cfg.get("exo_hardware") or {}
         self.exo_hw = ExoHardware(hw["spec"]) if hw.get("enabled") else None
@@ -130,7 +130,7 @@ class ExoAssistEnv(gym.Env):
             segs = [(self._motion(n), float(self.rng.uniform(lo, hi))) for n in order]
             return ReferenceTrajectory(segs, blend=blend)
         if task is not None and task not in self.motions:
-            self.motions.update(load_motions([task], tcfg.get("data_dir")))
+            self.motions.update(load_motions([task], tcfg.get("data_dir"), tcfg.get("source")))
         name = task or str(self.rng.choice(self.task_names))
         m = self._motion(name)
         return ReferenceTrajectory([(m, 1e9)], blend=blend, t_offset=float(self.rng.uniform(0, m.period)))

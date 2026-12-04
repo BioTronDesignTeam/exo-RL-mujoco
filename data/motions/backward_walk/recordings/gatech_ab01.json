@@ -1,16 +1,16 @@
 {
-  "task": "tire_run_1",
+  "task": "backward_walk",
   "dataset": "gatech_2023",
   "subject": "AB01",
   "source_doi": "https://doi.org/10.35090/gatech/70296",
   "license": "CC-BY-4.0",
   "source_url": "https://repository.gatech.edu/server/api/core/bitstreams/03f9679f-28ce-4d8b-b195-4b3b1aa4adc9/content",
-  "archive_member": "AB01/tire_run_1/AB01_tire_run_1_angle.csv",
-  "member_crc32": "a8d18b20",
-  "original_file": "sources/gatech_2023/AB01_tire_run_1_angle.csv",
-  "source_sha256": "acdf33e44c5fcc04bed264b13fd0b92455854c9f863f5ab02f6c5263373abcbc",
-  "csv": "candidates/gatech_2023/ab01_tire_run_1.csv",
-  "csv_sha256": "a41ed923cf71709161901332248f8bb5cb67d947935a44d1c17557b686e61c99",
+  "archive_member": "AB01/walk_backward_1_0-6/AB01_walk_backward_1_0-6_angle.csv",
+  "member_crc32": "d6df944d",
+  "original_file": "sources/gatech_2023/AB01_walk_backward_1_0-6_angle.csv",
+  "source_sha256": "43ee5fb04a2f5509ec6c0b8df9e8cea9f2bae4a726e27159708a611f6bfcce38",
+  "csv": "backward_walk/recordings/gatech_ab01.csv",
+  "csv_sha256": "7a59b387bdd7606bd5a9b3956d7f0f989bba9ba02ad8c798d0fa4aff1e2dc1c2",
   "unit_evidence": "Dataset readme: joint kinematics in degrees at 200 Hz; source time column is seconds",
   "column_mapping": {
     "hip_l": {
@@ -44,49 +44,44 @@
     "Negate both knee coordinates: source OpenSim model uses negative flexion; repository uses positive flexion",
     "Hip flexion and ankle dorsiflexion signs retained; no filtering, interpolation, averaging, mirroring or time stretching"
   ],
-  "motion_protocol": "tire_run_1",
-  "limitations": "Verified joint-angle recording; protocol is not an exact mini-hurdle quick-step match. Do not silently substitute for quick_steps.",
-  "rows": 10321,
-  "source_start_time_s": 1.1,
-  "duration_s": 51.6,
+  "motion_protocol": "walk_backward_1_0-6",
+  "limitations": "Continuous trial, not a seamless single-cycle training reference. High-knee jogging is on a treadmill, not hurdle hopping.",
+  "rows": 4001,
+  "source_start_time_s": 35.0,
+  "duration_s": 20.0,
   "sampling_rate_hz": 200,
   "angle_unit": "degree",
   "time_unit": "second",
-  "sample_interval_s_range": [
-    0.0049999999999954525,
-    0.005000000000002558
-  ],
   "finite_required_values": true,
   "strictly_increasing_time": true,
   "ranges_deg": {
     "hip_l": [
-      4.10065498,
-      49.19509873
+      -0.29510239,
+      18.16558417
     ],
     "knee_l": [
-      -3.0530464,
-      86.84757516
+      -6.52195791,
+      47.85888042
     ],
     "ankle_l": [
-      -29.92869324,
-      23.43952486
+      -16.81407947,
+      17.32027534
     ],
     "hip_r": [
-      0.40552902,
-      46.89563283
+      -5.72959203,
+      18.97453315
     ],
     "knee_r": [
-      1.1206798,
-      76.86190251
+      -6.30860523,
+      47.13968553
     ],
     "ankle_r": [
-      -25.62298575,
-      27.32980846
+      -16.38104249,
+      19.53240874
     ]
   },
-  "candidate_for": "quick_steps",
-  "accepted_as_exact_motion": false,
-  "motion_description": "Jogging on toes overground with high knees, as if running through tires",
-  "accepted_as_approximation": true,
-  "acceptance_date": "2026-11-14"
+  "sample_interval_s_range": [
+    0.0049999999999954525,
+    0.005000000000002558
+  ]
 }

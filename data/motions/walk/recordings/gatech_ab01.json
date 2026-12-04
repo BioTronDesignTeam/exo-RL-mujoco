@@ -9,7 +9,7 @@
   "member_crc32": "df11d906",
   "original_file": "sources/gatech_2023/AB01_normal_walk_1_1-2_angle.csv",
   "source_sha256": "dc7df380bb3f7b27278a8b2ecc20a44e7716d3873268912452fb37596a0f4acb",
-  "csv": "gatech_2023/ab01_walk.csv",
+  "csv": "walk/recordings/gatech_ab01.csv",
   "csv_sha256": "0f626b695e75471b13451ff4cd7925b167b2b3b4eaab5821b02e9931fe5205f9",
   "unit_evidence": "Dataset readme: joint kinematics in degrees at 200 Hz; source time column is seconds",
   "column_mapping": {
