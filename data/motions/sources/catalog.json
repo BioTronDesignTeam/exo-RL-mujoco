@@ -17,34 +17,34 @@
     "squat": {
       "status": "verified_recording",
       "files": [
-        "gatech_2023/ab01_squat.csv"
+        "squat/recordings/gatech_ab01.csv"
       ]
     },
     "walk": {
       "status": "verified_recording",
       "files": [
-        "gatech_2023/ab01_walk.csv",
+        "walk/recordings/gatech_ab01.csv",
         "opensim_gait2392/subject01_walk.csv"
       ]
     },
     "backward_walk": {
       "status": "verified_recording",
       "files": [
-        "gatech_2023/ab01_backward_walk.csv"
+        "backward_walk/recordings/gatech_ab01.csv"
       ]
     },
     "high_knees": {
       "status": "verified_recording",
       "files": [
-        "gatech_2023/ab01_high_knees.csv"
+        "high_knees/recordings/gatech_ab01.csv"
       ]
     },
     "quick_steps": {
       "status": "verified_approximation",
       "reason": "User accepted clearly labelled obstacle-crossing/rapid-stepping substitutes on 2026-11-14. Neither protocol is an exact mini-hurdle recording.",
       "files": [
-        "candidates/gatech_2023/ab01_obstacle_walk_1.csv",
-        "candidates/gatech_2023/ab01_tire_run_1.csv"
+        "quick_steps/recordings/gatech_ab01_obstacle_walk.csv",
+        "quick_steps/recordings/gatech_ab01_tire_run.csv"
       ]
     }
   },
@@ -60,7 +60,7 @@
       "member_crc32": "d6df944d",
       "original_file": "sources/gatech_2023/AB01_walk_backward_1_0-6_angle.csv",
       "source_sha256": "43ee5fb04a2f5509ec6c0b8df9e8cea9f2bae4a726e27159708a611f6bfcce38",
-      "csv": "gatech_2023/ab01_backward_walk.csv",
+      "csv": "backward_walk/recordings/gatech_ab01.csv",
       "csv_sha256": "7a59b387bdd7606bd5a9b3956d7f0f989bba9ba02ad8c798d0fa4aff1e2dc1c2",
       "unit_evidence": "Dataset readme: joint kinematics in degrees at 200 Hz; source time column is seconds",
       "column_mapping": {
@@ -147,7 +147,7 @@
       "member_crc32": "a5a8646d",
       "original_file": "sources/gatech_2023/AB01_dynamic_walk_1_high-knees_angle.csv",
       "source_sha256": "b723fa2ee1b2bee22eac26f5bbb4a475520eedecd9b6c27bf55b49b92691b824",
-      "csv": "gatech_2023/ab01_high_knees.csv",
+      "csv": "high_knees/recordings/gatech_ab01.csv",
       "csv_sha256": "301628a4e968d9a301a73c9ae991cfcc3eff544a1bccb07360852e028b6c574c",
       "unit_evidence": "Dataset readme: joint kinematics in degrees at 200 Hz; source time column is seconds",
       "column_mapping": {
@@ -234,7 +234,7 @@
       "member_crc32": "67f09c14",
       "original_file": "sources/gatech_2023/AB01_squats_1_0lbs_angle.csv",
       "source_sha256": "eeda45487384755682226d0f86440d4186f3d363e0fcba1a9cd5b515c160cff4",
-      "csv": "gatech_2023/ab01_squat.csv",
+      "csv": "squat/recordings/gatech_ab01.csv",
       "csv_sha256": "344776e7bbbd786706449345061ad59580a94b01066030b750cc827f2fac31cd",
       "unit_evidence": "Dataset readme: joint kinematics in degrees at 200 Hz; source time column is seconds",
       "column_mapping": {
@@ -321,7 +321,7 @@
       "member_crc32": "df11d906",
       "original_file": "sources/gatech_2023/AB01_normal_walk_1_1-2_angle.csv",
       "source_sha256": "dc7df380bb3f7b27278a8b2ecc20a44e7716d3873268912452fb37596a0f4acb",
-      "csv": "gatech_2023/ab01_walk.csv",
+      "csv": "walk/recordings/gatech_ab01.csv",
       "csv_sha256": "0f626b695e75471b13451ff4cd7925b167b2b3b4eaab5821b02e9931fe5205f9",
       "unit_evidence": "Dataset readme: joint kinematics in degrees at 200 Hz; source time column is seconds",
       "column_mapping": {
@@ -714,7 +714,7 @@
       "member_crc32": "e9fcbfb9",
       "original_file": "sources/gatech_2023/AB01_obstacle_walk_1_angle.csv",
       "source_sha256": "64911b0375431c4600f87d616261b3913fd64861c05cdf3e373a428dd1d6052f",
-      "csv": "candidates/gatech_2023/ab01_obstacle_walk_1.csv",
+      "csv": "quick_steps/recordings/gatech_ab01_obstacle_walk.csv",
       "csv_sha256": "e5657cb3af34616f2f5ae109ab83551df20a2a6b330c5819c242bf5820017ea8",
       "unit_evidence": "Dataset readme: joint kinematics in degrees at 200 Hz; source time column is seconds",
       "column_mapping": {
@@ -806,7 +806,7 @@
       "member_crc32": "a8d18b20",
       "original_file": "sources/gatech_2023/AB01_tire_run_1_angle.csv",
       "source_sha256": "acdf33e44c5fcc04bed264b13fd0b92455854c9f863f5ab02f6c5263373abcbc",
-      "csv": "candidates/gatech_2023/ab01_tire_run_1.csv",
+      "csv": "quick_steps/recordings/gatech_ab01_tire_run.csv",
       "csv_sha256": "a41ed923cf71709161901332248f8bb5cb67d947935a44d1c17557b686e61c99",
       "unit_evidence": "Dataset readme: joint kinematics in degrees at 200 Hz; source time column is seconds",
       "column_mapping": {

@@ -281,7 +281,7 @@ def write_motion_csv(path: str, cycle: Cycle, rate_hz: float = 500.0) -> None:
 
 def simulate_task(cfg: dict, task: str, seeds, nominal: bool) -> dict:
     """Run the human model alone (exo off) on `task` for whole episodes, as the training env
-    would (random start phase). cfg selects the motion source via tasks.data_dir."""
+    would (random start phase). cfg selects the motion source via tasks.data_dir / tasks.source."""
     from .envs.exo_env import ExoAssistEnv
     cfg = {**cfg, "randomization": {**cfg["randomization"], "enabled": not nominal}}
     env = ExoAssistEnv(cfg, seed=0)

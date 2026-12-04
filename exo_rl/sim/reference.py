@@ -218,11 +218,19 @@ SYNTHETIC = {
 }
 
 
-def load_motions(names, data_dir: str | None = None) -> dict:
-    """Load requested motions, preferring CSVs in data_dir over synthetic placeholders."""
+def motion_path(data_dir: str | None, name: str, source: str | None = None) -> str | None:
+    """CSV for motion `name`: <data_dir>/<name>/<source>.csv (one folder per task), or
+    <data_dir>/<name>.csv when no source is given."""
+    if not data_dir:
+        return None
+    return os.path.join(data_dir, name, f"{source}.csv") if source else os.path.join(data_dir, f"{name}.csv")
+
+
+def load_motions(names, data_dir: str | None = None, source: str | None = None) -> dict:
+    """Load requested motions, preferring recorded CSVs (motion_path) over synthetic placeholders."""
     motions = {}
     for n in names:
-        path = os.path.join(data_dir, f"{n}.csv") if data_dir else None
+        path = motion_path(data_dir, n, source)
         if path and os.path.exists(path):
             motions[n] = TabulatedMotion(path, n)
         elif n in SYNTHETIC:

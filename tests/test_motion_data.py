@@ -9,7 +9,7 @@ from exo_rl.envs.exo_env import ExoAssistEnv
 from exo_rl.motion_data import prepare_cycle, soft_limit, write_motion_csv
 from exo_rl.sim.reference import SYNTHETIC, ReferenceTrajectory, TabulatedMotion, load_motions
 
-PREPARED = "data/motions/gatech_ab01"
+ROOT, SOURCE = "data/motions", "gatech_ab01"
 
 
 def _recording(motion, seconds=20.0, fs=200.0, jitter=0.03, noise=0.5, seed=0):
@@ -81,7 +81,7 @@ def test_soft_limit():
 
 
 def _manifest():
-    path = os.path.join(PREPARED, "manifest.json")
+    path = os.path.join(ROOT, "sources", f"{SOURCE}.json")
     if not os.path.exists(path):
         return {"tasks": {}, "checks": {}}
     with open(path) as f:
@@ -89,12 +89,12 @@ def _manifest():
 
 
 def _prepared_tasks():
-    return [t for t in _manifest()["tasks"] if os.path.exists(os.path.join(PREPARED, f"{t}.csv"))]
+    return [t for t in _manifest()["tasks"] if os.path.exists(os.path.join(ROOT, t, f"{SOURCE}.csv"))]
 
 
 def _use_prepared(cfg):
     """cfg on the prepared motions."""
-    cfg["tasks"]["data_dir"] = PREPARED
+    cfg["tasks"]["data_dir"], cfg["tasks"]["source"] = ROOT, SOURCE
     cfg["randomization"]["enabled"] = False
 
 
@@ -114,7 +114,7 @@ def test_human_tracks_prepared_motion(cfg, task):
 
 def test_unprepared_tasks_fall_back_to_synthetic(cfg):
     names = cfg["tasks"]["names"]
-    m = load_motions(names, PREPARED)
+    m = load_motions(names, ROOT, SOURCE)
     for n in names:
         assert isinstance(m[n], TabulatedMotion) == (n in _prepared_tasks())
 

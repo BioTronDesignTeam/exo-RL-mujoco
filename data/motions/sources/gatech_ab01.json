@@ -21,7 +21,7 @@
  "tasks": {
   "squat": {
    "source": {
-    "file": "gatech_2023/ab01_squat.csv",
+    "file": "squat/recordings/gatech_ab01.csv",
     "dataset": "gatech_2023",
     "subject": "AB01",
     "motion_protocol": "squats_1_0lbs",
@@ -185,7 +185,7 @@
   },
   "high_knees": {
    "source": {
-    "file": "gatech_2023/ab01_high_knees.csv",
+    "file": "high_knees/recordings/gatech_ab01.csv",
     "dataset": "gatech_2023",
     "subject": "AB01",
     "motion_protocol": "dynamic_walk_1_high-knees",
@@ -349,7 +349,7 @@
   },
   "quick_steps": {
    "source": {
-    "file": "candidates/gatech_2023/ab01_tire_run_1.csv",
+    "file": "quick_steps/recordings/gatech_ab01_tire_run.csv",
     "dataset": "gatech_2023",
     "subject": "AB01",
     "motion_protocol": "tire_run_1",
@@ -497,7 +497,7 @@
   },
   "backward_walk": {
    "source": {
-    "file": "gatech_2023/ab01_backward_walk.csv",
+    "file": "backward_walk/recordings/gatech_ab01.csv",
     "dataset": "gatech_2023",
     "subject": "AB01",
     "motion_protocol": "walk_backward_1_0-6",
@@ -661,7 +661,7 @@
   },
   "walk": {
    "source": {
-    "file": "gatech_2023/ab01_walk.csv",
+    "file": "walk/recordings/gatech_ab01.csv",
     "dataset": "gatech_2023",
     "subject": "AB01",
     "motion_protocol": "normal_walk_1_1-2",
