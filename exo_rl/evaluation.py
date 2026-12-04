@@ -145,21 +145,23 @@ class FinishedEval(NamedTuple):
 
 
 class PeriodicEval:
-    """Training-time evaluation, inline (default) or in one background process (async_=True).
+    """Training-time evaluation, inline or in background processes (async_=True, one task per
+    process up to `workers`, so an evaluation takes about as long as one task).
     The exo-off baseline is measured once and reused (self.baseline). Pilots are randomized
     (fixed seeds, same pilots every time) unless train.eval_randomized is false.
     Async: the evaluated weights are saved to a pending file, copied to best.pt / top/ if they win.
     If an evaluation is still running when the next is due, the newest one waits in a queue of
     one (an older queued one is dropped)."""
 
-    def __init__(self, cfg, eval_env, tasks, episodes, ckpt_dir, async_=False):
+    def __init__(self, cfg, eval_env, tasks, episodes, ckpt_dir, async_=False, workers=1):
         self.cfg, self.env, self.tasks, self.episodes, self.dir = cfg, eval_env, tasks, episodes, ckpt_dir
         self.baseline, self.pending, self.queued, self.pool = None, None, None, None
         self.nominal = not bool(cfg["train"].get("eval_randomized", True))
         if async_:
             import multiprocessing
             from concurrent.futures import ProcessPoolExecutor
-            self.pool = ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn"))
+            self.pool = ProcessPoolExecutor(max(1, min(int(workers), len(tasks))),
+                                            mp_context=multiprocessing.get_context("spawn"))
 
     def run(self, agent, step) -> list[FinishedEval]:
         """Evaluate the agent's current weights. Inline: returns the result now. Async: starts
@@ -180,17 +182,23 @@ class PeriodicEval:
         return []
 
     def _submit(self, step, path):
-        fut = self.pool.submit(evaluate_checkpoint, self.cfg, path, self.tasks, self.episodes, self.baseline,
-                               self.nominal)
-        self.pending = (step, path, fut)
+        futs = [self.pool.submit(evaluate_checkpoint, self.cfg, path, [t], self.episodes,
+                                 {t: self.baseline[t]} if self.baseline else None, self.nominal)
+                for t in self.tasks]                     # one job per task: they run in parallel
+        self.pending = (step, path, futs)
 
     def poll(self, wait=False) -> list[FinishedEval]:
         """Finished async evaluations (none in inline mode); wait=True blocks until all are done."""
         out = []
-        while self.pending is not None and (wait or self.pending[2].done()):
-            step, path, fut = self.pending
+        while self.pending is not None and (wait or all(f.done() for f in self.pending[2])):
+            step, path, futs = self.pending
             self.pending = None
-            res, self.baseline = fut.result()
+            res, base = {}, {}
+            for f in futs:
+                r, b = f.result()
+                res.update(r)
+                base.update(b)
+            self.baseline = self.baseline or base
             out.append(FinishedEval(step, res, lambda dst, src=path: shutil.copyfile(src, dst)))
             if self.queued is not None:
                 self._submit(*self.queued)

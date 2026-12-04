@@ -71,17 +71,18 @@ is simulation or training.
   (temp file + rename), so `watch_training.py` or a crash never sees a half-written file.
 - **Scripts stay thin.** Argument parsing and printing in `scripts/`; reusable logic in `exo_rl/`.
 
-## Defaults must not change
+## Refactors must not change results
 
-With the default config, training must produce **bit-identical** results to a known-good
-single-env trainer. New features are opt-in config keys or flags. If you touch
-`training.py`, `td3.py`, `exo_env.py` or the human/reward code, check with a short run against
-a known-good commit:
+A refactor (cleanup, speedup) must produce **bit-identical** results with the single-env reference
+settings below. Changes that are meant to change results (reward, simulation, defaults) are fine,
+but do them on purpose and say so in the commit. If you touch `training.py`, `td3.py`,
+`exo_env.py` or the human/reward code, check with a short run against a known-good commit:
 
 ```bash
 git worktree add ../ref <known-good-commit>
 SETS="--set train.total_steps=1500 --set train.start_steps=0 --set train.eval_every=500 \
-      --set train.eval_episodes=1 --set tasks.names=[squat,walk] --set sim.episode_seconds=2"
+      --set train.eval_episodes=1 --set tasks.names=[squat,walk] --set sim.episode_seconds=2 \
+      --set train.num_envs=1 --set train.updates_per_step=1.0 --set train.eval_async=false"
 (cd ../ref && python scripts/train.py --name eq $SETS)
 python scripts/train.py --name eq $SETS
 # compare runs/eq/episodes.csv (ignore the env_id column), eval.csv, and the weights in

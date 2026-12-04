@@ -233,7 +233,8 @@ It prints the exo's masses, how well its joints line up with the person's, and t
 ## `deploy/run_hardware.py`: run the controller on the exo
 
 ```bash
-python -m deploy.run_hardware --export runs/mk1/export --sim    # practice run against the simulator
+python -m deploy.run_hardware --export runs/mk1/export --sim             # practice run against the simulator
+python -m deploy.run_hardware --export runs/mk1/export --torque-scale 0.3  # real exo, first tests
 ```
 
 | Option | Default | What it does |
@@ -241,7 +242,12 @@ python -m deploy.run_hardware --export runs/mk1/export --sim    # practice run a
 | `--export PATH` | required | Output folder of `export_policy.py` |
 | `--sim` | off | Use the simulator instead of the real exo |
 | `--duration S` | `10` | Seconds to run |
+| `--torque-scale F` | `1.0` | Run at this fraction of the trained torque (start low on a person) |
+| `--ramp S` | `2` | Torque fades in over the first S seconds and out over the last S |
 | `--task NAME` | `squat` | Task for `--sim` |
+
+It stops at once (torque off) if the sensor readings are more than 30 ms old, the loop misses its
+deadline 5 ticks in a row, a joint goes past its limit or too fast, or a torque is too high.
 
 Before using it on the real exo, read [hardware.md](hardware.md).
 

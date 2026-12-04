@@ -36,7 +36,9 @@ class Transition(NamedTuple):
 
 
 def make_env(cfg: dict, seed: int, lean_info: bool = True) -> ExoAssistEnv:
-    """Top-level (picklable) env factory for subprocess workers."""
+    """Top-level (picklable) env factory for subprocess workers.
+    Workers must NOT ignore Ctrl+C / Ctrl+Break: on Windows the main process waiting on their pipes
+    isn't woken by Ctrl+Break, so a worker exiting is what lets it see the interrupt."""
     return ExoAssistEnv(cfg, seed=seed, lean_info=lean_info)
 
 

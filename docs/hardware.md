@@ -27,7 +27,9 @@ it behaves the same given the same sensor readings.
      ```bash
      python -m deploy.run_hardware --export runs/mk1/export --sim
      ```
-   - Then on the exo at reduced torque.
+   - Then on the exo at reduced torque: `--torque-scale 0.3`, raised step by step. Torque always
+     fades in and out over 2 s (`--ramp`). `read_sensors()` must return a `stamp`
+     (`time.perf_counter()` of the reading) so the stale-sensor watchdog works.
 
 ## Safety
 

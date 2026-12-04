@@ -42,10 +42,16 @@ things live.
 
 - [ ] **Hardware interface.** Fill in `HardwareInterface` in `deploy/run_hardware.py`.
 - [ ] **Calibration.** Set encoder zero offsets and verify motor signs on the real exo.
-- [ ] **First tests.** Run an exported controller at reduced torque, with firmware limits and an
-  emergency stop.
+- [ ] **First tests.** Run an exported controller at reduced torque (`--torque-scale`), with
+  firmware limits and an emergency stop.
 
 ## Tooling
+
+- [ ] **Ctrl+C sometimes freezes training (Windows, parallel envs).** When a simulation worker
+  quits a moment before the main process sees the interrupt, the main process waits forever on
+  it. Rare (about 2 in 12 under heavy load); closing the terminal works. Making the workers ignore
+  Ctrl+C does NOT fix it: on Windows, a worker exiting is what wakes the waiting main process.
+  `tests/test_parallel.py::test_interrupt_closes_envs_and_saves_latest` hits it occasionally.
 
 - [ ] **macOS.** Test the live window with `mjpython` (`view.py`, `watch_training.py`).
 - [ ] **Linux servers.** Test video recording without a screen (`MUJOCO_GL=egl` or `osmesa`).

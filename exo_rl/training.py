@@ -14,9 +14,10 @@ ones (train.best_smooth evaluations), so a checkpoint must be good over a stretc
 not once by luck. best.pt has the best smoothed score; checkpoints/top/ keeps the train.keep_top
 best, the candidates for scripts/final_check.py.
 
-With the default config (num_envs=1, updates_per_step=1.0) training is reproducible bit for bit:
-one env, step -> store -> update, a fixed order of random draws. CONTRIBUTING.md ("Defaults
-must not change") explains how to check that a change keeps it that way.
+With the reference settings (num_envs=1, updates_per_step=1, eval_async=false) training is
+reproducible bit for bit: one env, step -> store -> update, a fixed order of random draws.
+CONTRIBUTING.md ("Refactors must not change results") explains how to check that a change keeps
+it that way. The defaults are faster: 8 parallel envs and background evaluation.
 
 Warm start (train.py --init-from, usually a bc.pt from pretrain_bc.py): see WarmStartSchedule.
 """
@@ -153,7 +154,13 @@ class Trainer:
         device = pick_device(tr.get("device", "auto"))
         self.num_envs = int(tr.get("num_envs", 1))
         self.updates_per_step = float(tr.get("updates_per_step", 1.0))
-        threads = configure_torch_threads(int(tr.get("torch_threads", 0)), self.num_envs)
+        eval_async = bool(tr.get("eval_async", False))
+        eval_workers = int(tr.get("eval_workers", 1)) if eval_async else 0
+        threads = configure_torch_threads(int(tr.get("torch_threads", 0)), self.num_envs + eval_workers)
+        cores = os.cpu_count() or 1
+        if self.num_envs + eval_workers > cores:
+            print(f"[train] WARNING: {self.num_envs} envs + {eval_workers} evaluation processes on {cores} CPU "
+                  f"cores; lower train.num_envs / train.eval_workers on this machine")
 
         eval_env = ExoAssistEnv(cfg, seed=seed + 1)
         obs_dim, act_dim = eval_env.observation_space.shape[0], eval_env.action_space.shape[0]
@@ -209,7 +216,7 @@ class Trainer:
         self.keep_top = int(tr.get("keep_top", 0))
         self.top_dir = os.path.join(self.ckpt_dir, "top")
         self.evaluator = PeriodicEval(cfg, eval_env, cfg["tasks"]["names"], int(tr["eval_episodes"]),
-                                      self.ckpt_dir, async_=bool(tr.get("eval_async", False)))
+                                      self.ckpt_dir, async_=eval_async, workers=max(1, eval_workers))
         self.evaluator.baseline = baseline
         self.episodes = EpisodeLog(ep_csv, self.num_envs, [], episode)
 
@@ -219,6 +226,7 @@ class Trainer:
         obs, self.episodes.tasks = self.runner.reset()
         t0 = time.time()
         rate = lambda: (step - self.start + 1) / (time.time() - t0)  # noqa: E731
+        clean = False                                        # False: leaving on an error, don't wait on workers
         try:
             while step < self.total_steps:
                 actions = self._act(obs, step)
@@ -242,8 +250,10 @@ class Trainer:
                           f"({rate():.0f} steps/s incl. evaluation)")
                     self._report(self.evaluator.poll(wait=True))
                     self._save_snapshot(step)
+                    clean = True
                     return
             self._report(self.evaluator.poll(wait=True))
+            clean = True
         except KeyboardInterrupt:
             self.runner.close(terminate=True)
             self.runner = None
@@ -253,7 +263,7 @@ class Trainer:
         finally:
             self.evaluator.close()
             if self.runner is not None:
-                self.runner.close()
+                self.runner.close(terminate=not clean)
 
         self.agent.save(os.path.join(self.ckpt_dir, "latest.pt"), step)
         print(f"[train] done in {(time.time() - t0) / 60:.1f} min ({rate():.0f} steps/s incl. evaluation)")

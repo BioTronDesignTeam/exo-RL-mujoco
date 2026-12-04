@@ -15,11 +15,11 @@ All settings live in `configs/default.yaml`, each with a comment. Change one for
 <a id="recommended"></a>
 ## Recommended way to train
 
-Two steps: first a quick warm start, then reinforcement learning with 4 simulations in parallel.
+Two steps: first a quick warm start, then reinforcement learning.
 
 ```bash
 python scripts/pretrain_bc.py --name bc --steps 80000
-python scripts/train.py --name ws --config runs/bc/config.yaml --init-from runs/bc/checkpoints/bc.pt --set train.num_envs=4 --set train.updates_per_step=0.25 --set train.eval_every=50000
+python scripts/train.py --name ws --config runs/bc/config.yaml --init-from runs/bc/checkpoints/bc.pt
 ```
 
 Long runs can be split up: use `--max-minutes` to stop, and `--resume` to continue.
@@ -29,19 +29,21 @@ Long runs can be split up: use `--max-minutes` to stop, and `--resume` to contin
 <a id="parallel"></a>
 ## Run several simulations at once
 
-The virtual person is slow to simulate: about 90 steps per second per simulation. Running
-several simulations in parallel helps a lot:
+The virtual person is slow to simulate, so by default training runs **8 simulations in parallel**
+and evaluates in **5 background processes** (one per task) while training continues. On a 16-core
+machine that's about 570 steps/s, roughly 30 minutes per million steps, 4× faster than one
+simulation.
 
-```bash
-python scripts/train.py --name mk1 --set train.num_envs=4 --set train.updates_per_step=0.25
-```
+| Setting | Default | |
+|---|---|---|
+| `train.num_envs` | `8` | Simulations in parallel. More than 8 didn't help on 16 cores (learning becomes the bottleneck) |
+| `train.updates_per_step` | `0.25` | Learning per collected step |
+| `train.eval_async` | `true` | Evaluate in the background (`false`: training pauses for each evaluation) |
+| `train.eval_workers` | `5` | Background evaluation processes |
+| `train.eval_every` | `50000` | Steps between evaluations |
 
-- `train.num_envs=N` runs N simulations in separate processes. Don't use more than your CPU's
-  physical cores.
-- `train.updates_per_step` sets how much learning happens per collected step. Values below 1
-  learn less per step but collect experience much faster.
-- With several simulations, evaluation takes a big share of the time. `train.eval_every=50000`
-  evaluates less often.
+**On a smaller machine** (fewer than ~14 cores), lower them, e.g. `--set train.num_envs=4 --set
+train.eval_workers=2`. Training prints a warning if they add up to more than your CPU cores.
 
 ---
 

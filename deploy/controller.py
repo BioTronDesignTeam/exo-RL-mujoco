@@ -30,6 +30,8 @@ class DeployController:
         self.policy = policy
         if self.obs_builder.dim != deploy_cfg["obs_dim"]:
             raise ValueError(f"obs dim mismatch: builder {self.obs_builder.dim} vs policy {deploy_cfg['obs_dim']}")
+        for _ in range(3):              # warm up: the first calls are slow, keep them out of the loop
+            self._infer(np.zeros(self.obs_builder.dim, np.float32))
         self.reset()
 
     @classmethod
