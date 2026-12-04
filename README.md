@@ -88,5 +88,5 @@ docs/         detailed documentation
 
 ## Known issues
 
-- **The motions are synthetic, at medium paces.** Real recordings would make results more
-  trustworthy. See [docs/todo.md](docs/todo.md).
+- **Motions come from one recorded person** (Georgia Tech AB01); quick steps is still synthetic.
+  See [docs/todo.md](docs/todo.md).
