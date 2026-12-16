@@ -15,7 +15,7 @@ def test_env_and_deploy_controller_match(cfg):
     obs, _ = env.reset(options={"task": "high_knees"})
     torch.manual_seed(0)
     agent = TD3Agent(env.observation_space.shape[0], 4, cfg["agent"])
-    actor = torch.jit.trace(agent.actor.eval(), torch.zeros(1, agent.obs_dim))
+    actor = agent.actor.eval()
 
     deploy_cfg = {"control_dt": cfg["sim"]["control_dt"], "exo_joints": EXO_JOINTS,
                   "observation": cfg["observation"], "exo": cfg["exo"],

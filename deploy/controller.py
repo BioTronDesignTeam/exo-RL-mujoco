@@ -12,17 +12,31 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 
 import numpy as np
-import torch
 
 from exo_rl.control.observation import ObservationBuilder
 from exo_rl.control.torque_pipeline import ExoTorquePipeline, LimbParams
 
 
+class OnnxPolicy:
+    """Exported actor on onnxruntime (CPU): obs (obs_dim,) -> action (4,)."""
+
+    def __init__(self, path: str):
+        import onnxruntime as ort
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = 1  # tiny MLP: threads only add latency
+        self.sess = ort.InferenceSession(path, opts, providers=["CPUExecutionProvider"])
+        self.input = self.sess.get_inputs()[0].name
+
+    def __call__(self, obs: np.ndarray) -> np.ndarray:
+        return self.sess.run(None, {self.input: np.asarray(obs, np.float32)[None]})[0][0]
+
+
 class DeployController:
     def __init__(self, policy, deploy_cfg: dict):
-        """policy: TorchScript module / nn.Module / callable(np.ndarray obs) -> np.ndarray action."""
+        """policy: torch nn.Module, or callable(np.ndarray obs) -> np.ndarray action."""
         self.cfg = deploy_cfg
         dt = float(deploy_cfg["control_dt"])
         self.obs_builder = ObservationBuilder(deploy_cfg["observation"], dt)
@@ -38,9 +52,7 @@ class DeployController:
     def from_export(cls, export_dir: str):
         with open(os.path.join(export_dir, "deploy_config.json")) as f:
             cfg = json.load(f)
-        policy = torch.jit.load(os.path.join(export_dir, "policy.pt"), map_location="cpu")
-        policy.eval()
-        return cls(policy, cfg)
+        return cls(OnnxPolicy(os.path.join(export_dir, "policy.onnx")), cfg)
 
     def reset(self):
         self.obs_builder.reset()
@@ -48,7 +60,8 @@ class DeployController:
         self.prev_action = np.zeros(4)
 
     def _infer(self, obs: np.ndarray) -> np.ndarray:
-        if isinstance(self.policy, torch.nn.Module) or isinstance(self.policy, torch.jit.ScriptModule):
+        torch = sys.modules.get("torch")  # never imported here: deployment runs without torch
+        if torch is not None and isinstance(self.policy, torch.nn.Module):
             with torch.no_grad():
                 a = self.policy(torch.as_tensor(obs, dtype=torch.float32).unsqueeze(0)).numpy()[0]
         else:
