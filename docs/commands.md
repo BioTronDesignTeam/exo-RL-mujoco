@@ -206,8 +206,8 @@ python scripts/export_policy.py --run runs/mk1 --height 1.78 --mass 72
 | `--ckpt FILE` | `best.pt` | Which saved controller (`final.pt` after `final_check.py`) |
 | `--height M`, `--mass KG` | standard person | The real wearer's size (sets the gravity help) |
 
-It writes `runs/NAME/export/policy.pt` (the network) and `deploy_config.json` (settings and motor
-signs).
+It writes `runs/NAME/export/policy.onnx` (the network, checked against PyTorch during export) and
+`deploy_config.json` (settings and motor signs). Running it needs `onnxruntime`, not torch.
 
 ---
 
