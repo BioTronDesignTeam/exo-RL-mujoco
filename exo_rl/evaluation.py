@@ -1,17 +1,10 @@
-"""Evaluation: human effort with vs. without the exo, per task.
+"""Evaluation: human effort with vs. without the exo, per task, on fixed seeds.
 
-The headline metric is effort reduction (%) relative to exo-off, mirroring how ACE scores
-the Athletic Test. Tracking error, peak torque, and smoothness are reported alongside.
-Evaluation uses fixed seeds so runs are comparable. With nominal=True it uses the nominal pilot
-(beta 1, no delay, no noise: the easiest case). With nominal=False each seed draws a randomized
-pilot (body, strength, beta, latency, noise...); the draws don't depend on whether the exo is
-mounted, so the same seed gives the same pilot for exo on, exo off, and no exo. Training
-evaluates on randomized pilots by default (train.eval_randomized).
+nominal=True uses the nominal pilot; otherwise each seed draws a randomized pilot (the same
+for exo on, exo off, and no exo).
 
-Checkpoint score per task (score_pct), what best.pt is chosen by:
-    reduction of the person's cost (w_effort * effort + w_helpers * helpers, as in the reward)
-    - how much whole-body effort went UP (if it did; shifting work to the ankles doesn't pay)
-    - 100 * fail rate
+Checkpoint score per task (score_pct):
+    cost reduction - whole-body effort increase (if any) - 100 * fail rate
 """
 from __future__ import annotations
 
@@ -120,9 +113,7 @@ def evaluate(env: ExoAssistEnv, policy, tasks, episodes: int = 3, seed0: int = 1
 
 
 def eval_score(results: dict, metric: str = "mean") -> float:
-    """Checkpoint-selection score from evaluate() results (score_pct per task, see the top).
-    mean:  mean over tasks (default)
-    worst: the worst task counts (a regression on one task can't hide)"""
+    """Checkpoint score from evaluate() results: mean over tasks, or the worst task."""
     per_task = [v["score_pct"] for v in results.values()]
     return float(min(per_task)) if metric == "worst" else float(np.mean(per_task))
 
@@ -145,13 +136,9 @@ class FinishedEval(NamedTuple):
 
 
 class PeriodicEval:
-    """Training-time evaluation, inline or in background processes (async_=True, one task per
-    process up to `workers`, so an evaluation takes about as long as one task).
-    The exo-off baseline is measured once and reused (self.baseline). Pilots are randomized
-    (fixed seeds, same pilots every time) unless train.eval_randomized is false.
-    Async: the evaluated weights are saved to a pending file, copied to best.pt / top/ if they win.
-    If an evaluation is still running when the next is due, the newest one waits in a queue of
-    one (an older queued one is dropped)."""
+    """Training-time evaluation, inline or in background processes (async_=True).
+    The exo-off baseline is measured once and reused. Async: at most one evaluation is queued
+    (the newest); winning weights are copied to best.pt / top/."""
 
     def __init__(self, cfg, eval_env, tasks, episodes, ckpt_dir, async_=False, workers=1):
         self.cfg, self.env, self.tasks, self.episodes, self.dir = cfg, eval_env, tasks, episodes, ckpt_dir

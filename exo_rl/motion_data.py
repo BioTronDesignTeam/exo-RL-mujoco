@@ -1,32 +1,14 @@
-"""Turn continuous joint-angle recordings into reference cycles the human model can loop.
+"""Turn continuous joint-angle recordings into loopable reference cycles for the human model.
 
-The human model (exo_rl/sim/muscle_human.py) loops one cycle per task (format: data/motions/README.md)
-and differentiates it twice for its inertial feedforward, so a usable reference must be
-    seamless   no jump in angle or velocity where the cycle wraps
-    smooth     a second derivative free of measurement noise
-    in range   inside the model's joint limits
-    complete   with the root pitch ("trunk") the legs hang from
-    performable by the human model (simulate_task); the planar model's box feet scuff on a
-               plantarflexed toe-off and its ankle can't carry the body on the forefoot.
-Recorded trials are many repeats of a movement and have no pelvis channel. prepare_cycle():
-    1. finds repeats from maxima of a drive signal (left knee flexion for locomotion: one sharp
-       peak per stride; mean knee flexion for squats),
-    2. resamples every repeat over phase (locomotion: piecewise, so the right knee peak lines up
-       too), drops repeats with atypical duration or shape and averages the rest; the period is
-       the mean duration of the kept repeats (seconds),
-    3. rotates the cycle so phase 0 matches the synthetic motions: left hip flexion peak (late
-       swing, about heel strike) for locomotion, standing (lowest mean knee flexion) for squats,
-    4. keeps each joint inside the model's range with a smooth soft limit,
-    5. low-passes with a truncated Fourier series, which is periodic by construction,
-    6. adds the trunk: for squats the pitch that keeps both feet flat, ankle + hip - knee (the
-       identity the synthetic squat uses); for locomotion a constant, 0 by default,
-    7. with foot_flat, replaces the ankles with the angle that keeps each foot parallel to the
-       floor, as the synthetic motions do; hip and knee (the exo's joints) stay as recorded.
-       Planar box feet need it for every task; on MyoLeg, recorded walking ankles fail but
-       squat, high knees and backward walk work as recorded (scripts/prepare_motions.py tries
-       the recorded ankles first).
-info["amplitude_retained"] flags trials whose repeats are too irregular to average, and
-simulate_task() checks that the human model can actually perform the result.
+A usable cycle is seamless, smooth, inside the joint limits, includes the trunk pitch, and
+can be performed by the human model (simulate_task). prepare_cycle():
+    1. finds repeats (left knee peaks for locomotion, mean knee flexion for squats)
+    2. resamples them over phase, drops outliers and averages the rest
+    3. rotates phase 0 to match the synthetic motions
+    4. soft-limits each joint to the model's range
+    5. low-passes with a truncated Fourier series (periodic by construction)
+    6. adds the trunk (feet-flat pitch for squats, a constant for locomotion)
+    7. with foot_flat, replaces the ankles to keep the feet parallel to the floor
 """
 from __future__ import annotations
 
@@ -160,17 +142,14 @@ def prepare_cycle(t: np.ndarray, q: np.ndarray, kind: str, *, trunk_deg: float =
                   foot_flat: bool = True) -> Cycle:
     """Average the repeats of a continuous trial into one loopable cycle (see module doc).
 
-    t, q:         time (s) and joint angles (deg, HUMAN_JOINTS order, repository signs)
+    t, q:         time (s) and joint angles (deg, HUMAN_JOINTS order)
     kind:         "locomotion" or "squat"
     trunk_deg:    constant root pitch for locomotion (ignored for squats)
     cutoff_hz:    Fourier harmonics kept up to this frequency (at least min_harmonics)
     duration_tol: keep repeats within this fraction of the median duration
-    shape_tol:    keep repeats whose RMS distance to the median repeat is within this many
-                  times the median distance
-    ranges:       {joint: (lo, hi) deg}; default model_joint_ranges(). Joints are soft-limited
-                  to limit_inset deg inside each bound.
-    foot_flat:    replace the recorded ankles with the angle that keeps each foot parallel to
-                  the floor (hip and knee, the exo's joints, stay as recorded)
+    shape_tol:    keep repeats within this many times the median RMS distance to the median repeat
+    ranges:       {joint: (lo, hi) deg}; default model_joint_ranges()
+    foot_flat:    replace the ankles to keep each foot parallel to the floor
     """
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {KINDS}")
@@ -252,10 +231,9 @@ def prepare_cycle(t: np.ndarray, q: np.ndarray, kind: str, *, trunk_deg: float =
                  else f"constant {trunk_deg:g} deg",
         "ankle": "feet parallel to the floor: trunk - hip + knee" if foot_flat else "recorded",
         "between_repeat_sd_deg": {n: rnd(v) for n, v in zip(HUMAN_JOINTS, reps[keep].std(axis=0).mean(axis=0))},
-        # range of motion of the average / mean range of motion of the repeats; well below 1
-        # means the repeats are out of step with each other and averaging flattened them
+        # averaged ROM / mean repeat ROM; well below 1 = repeats out of step
         "amplitude_retained": {n: rnd(v) for n, v in zip(HUMAN_JOINTS, p2p)},
-        # how far the reference is from the (averaged) recording, per joint: RMS and max
+        # per-joint deviation from the averaged recording: RMS and max
         "change_from_recording_deg": {n: [rnd(np.sqrt(np.mean(d ** 2))), rnd(np.max(np.abs(d)))]
                                       for n, d in zip(HUMAN_JOINTS, (out[:, :6] - mean).T)},
         "range_deg": {n: [rnd(a, 1), rnd(b, 1)] for n, a, b in zip(names, out.min(axis=0), out.max(axis=0))},

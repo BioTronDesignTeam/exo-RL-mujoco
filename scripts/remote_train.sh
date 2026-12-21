@@ -1,17 +1,13 @@
 #!/usr/bin/env bash
-# Train on a remote Linux machine (cloud VM, lab server) so it keeps running while your laptop is off.
+# Train on a remote Linux machine so it keeps running while your laptop is off.
 #
 #   bash scripts/remote_train.sh --name ws --minutes 120 --seeds "0 1 2" --detach
-#   bash scripts/remote_train.sh --name fix --set agent.bc_weight_min=0.5   # config overrides (warm start + RL)
-#   bash scripts/remote_train.sh --name rep --set-file configs/remote/reported.set   # settings of the reported runs
-#   bash scripts/remote_train.sh --name a --threads 4 --detach              # several runs at once on one machine
+#   bash scripts/remote_train.sh --name fix --set agent.bc_weight_min=0.5   # config overrides
+#   bash scripts/remote_train.sh --name rep --set-file configs/remote/reported.set   # reported runs
+#   bash scripts/remote_train.sh --name a --threads 4 --detach              # several runs per machine
 #
-# For each seed: warm start (pretrain_bc.py), RL fine-tuning (train.py) for --minutes, then
-# evaluate.py on the nominal pilot and 5 random pilots. Results: runs/<name>_s<seed>/, logs in
-# runs/<name>.log. With --detach it runs in the background and survives logging out.
-# --set-file reads KEY=VALUE lines (# comments allowed); later --set flags override them.
-# --threads caps torch threads per run; the auto value assumes the run has the machine to itself.
-# Copy results to your laptop afterwards:  scp -r user@VM_IP:exo-RL-mujoco/runs/<name>_s* runs/
+# Per seed: pretrain_bc.py, train.py for --minutes, evaluate.py. Results in runs/<name>_s<seed>/,
+# logs in runs/<name>.log. --detach survives logging out.
 set -euo pipefail
 
 NAME="ws_$(date +%Y%m%d_%H%M)"
@@ -22,7 +18,7 @@ ENVS=""                      # default: half the CPU cores, 2..8
 DETACH=0
 EXTRA=()                     # --set KEY=VALUE overrides passed on to train.py
 
-usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 read_set_file() {
     [ -f "$1" ] || { echo "no such file: $1"; exit 1; }
     while IFS= read -r line || [ -n "$line" ]; do

@@ -71,8 +71,7 @@ def test_interrupt_closes_envs_and_saves_latest(tmp_path):
     try:
         out, _ = p.communicate(timeout=60)
     except subprocess.TimeoutExpired:
-        # Known rare race (docs/todo.md, "Ctrl+C sometimes freezes training"): kill the stuck run
-        # and its workers so nothing is left running, and report it as a known failure.
+        # Known rare race (docs/todo.md): kill the stuck run and report a known failure.
         if os.name == "nt":
             subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
         else:

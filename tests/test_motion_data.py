@@ -26,8 +26,7 @@ def _recording(motion, seconds=20.0, fs=200.0, jitter=0.03, noise=0.5, seed=0):
     return np.concatenate(ts), q + rng.normal(0, noise, q.shape)
 
 
-# The old planar model's joint limits: wide enough not to clip the synthetic test motions, so these
-# tests check the cycle preparation itself (MyoLeg's knee stops at 0 deg, its ankle at 30).
+# Wide joint limits so these tests check cycle preparation, not MyoLeg's clipping.
 WIDE = {"root_pitch": (-30.0, 80.0), **{f"{j}_{s}": r for s in "lr"
                                          for j, r in (("hip", (-40.0, 125.0)), ("knee", (-5.0, 150.0)),
                                                       ("ankle", (-45.0, 45.0)))}}

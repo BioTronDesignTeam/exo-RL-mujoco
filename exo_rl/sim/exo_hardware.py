@@ -1,23 +1,14 @@
 """Mount a CAD exoskeleton (URDF) on the human model.
 
-Each exo link becomes a rigid child body of the human segment it moves with:
-    pelvis group -> pelvis     thigh links -> femur_l/r     shank links -> tibia_l/r
-(sim/myo_model.py inserts them into the MyoLeg bones).
-with its CAD mass, center of mass, full inertia tensor, and mesh. The exo hip flexion axis
-is placed on the human hip joint and (with knee_mode: align_knee) the exo knee axis on the
-human knee. Exo torque is still applied at the human hip/knee joints, i.e. the coupling is
-rigid (see README, "Known limitations").
+Each exo link becomes a rigid child of the human segment it moves with
+(pelvis -> pelvis, thighs -> femur_l/r, shanks -> tibia_l/r), with its CAD mass, inertia, and mesh.
+Exo hip axes sit on the human hips and (with knee_mode: align_knee) knee axes on the knees.
 
-Frames: the URDF is loaded in MuJoCo at its zero pose, or at the spec's cad_pose_deg (joint
-angles that put the CAD in the worn pose: legs straight, hip flexion axes sideways). Every point is
-re-expressed in the human frame (x forward, y pilot's left, z up) relative to an anchor:
-    pelvis parts: midpoint of the two exo hip-flexion axes  -> pelvis origin (hip height)
-    thigh parts:  that side's exo hip-flexion axis          -> human hip
-    shank parts:  that side's exo knee axis                 -> human knee
-Meshes are re-baked into those frames once and passed to MuJoCo in memory.
-
-Motor signs (+ human flexion vs + motor rotation) are derived from the URDF joint axes, so
-wiring mistakes show up as a failing test rather than an exo pushing the wrong way.
+Frames are re-expressed in the human frame (x forward, y left, z up) relative to:
+    pelvis parts: midpoint of the exo hip-flexion axes -> pelvis origin
+    thigh parts:  exo hip-flexion axis                 -> human hip
+    shank parts:  exo knee axis                        -> human knee
+Motor signs are derived from the URDF joint axes.
 """
 from __future__ import annotations
 

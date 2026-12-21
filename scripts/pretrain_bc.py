@@ -1,19 +1,10 @@
-"""Warm start: behavior-clone a simple privileged teacher into the TD3 actor.
+"""Warm start: behavior-clone a privileged teacher into the TD3 actor.
 
     python scripts/pretrain_bc.py --name bc                      # ~200k samples, parallel envs
     python scripts/train.py --name ws --init-from runs/bc/checkpoints/bc.pt   # RL fine-tuning
 
-The teacher and the data collector live in exo_rl/warmstart.py; this file is the command line.
-Data is collected in rounds with parallel envs (randomization on): the exo executes the
-teacher's action plus small noise, mixed with the current BC policy in later rounds
-(DAgger-style), so the dataset covers states the learned policy visits. After each round the
-actor (same architecture as TD3) is trained with MSE on (observation -> teacher action).
-
-Writes runs/<name>/:
-    config.yaml          config used (the fine-tuning run should use the same observation settings)
-    checkpoints/bc.pt    TD3Agent checkpoint: BC actor (+ target), freshly initialized critic
-    checkpoints/bc_buffer.npz   the collected transitions (warmstart.save_buffer), to prefill
-                         the replay buffer: train.py --init-buffer (the critic can learn at once)
+Data is collected in DAgger-style rounds (see exo_rl/warmstart.py). Writes runs/<name>/:
+config.yaml, checkpoints/bc.pt, and checkpoints/bc_buffer.npz (for train.py --init-buffer).
 """
 from __future__ import annotations
 

@@ -21,10 +21,8 @@ def test_exo_total_mass_matches_cad_model(exo):
 
 @pytest.mark.parametrize("joint", ["hip_l", "knee_l", "hip_r", "knee_r"])
 def test_motor_sign_makes_flexion(exo, joint):
-    """Command +human flexion through the MotorMap on the standalone CAD model (no gravity)
-    and check the limb moves the right way: hip flexion -> thigh swings forward;
-    knee flexion -> shank rotates backward relative to the thigh (its own center of mass can sit
-    on the knee axis, and the free thigh swings the other way)."""
+    """Commanded +flexion through MotorMap moves the limb the right way
+    (hip: thigh forward; knee: shank backward relative to the thigh)."""
     m = exo.model
     d = mujoco.MjData(m)
     d.qpos[:] = exo.data.qpos                # the worn pose (cad_pose_deg)

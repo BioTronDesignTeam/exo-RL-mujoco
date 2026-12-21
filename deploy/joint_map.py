@@ -1,19 +1,15 @@
 """Motor <-> human joint convention mapping for the real exo.
 
-The policy, pipeline, and sensors all use the HUMAN convention:
-    order hip_l, knee_l, hip_r, knee_r;  + = flexion;  0 = standing straight
-Your motors use their own direction and encoder zero. MotorMap converts between them:
+Human convention: order hip_l, knee_l, hip_r, knee_r; + = flexion; 0 = standing straight.
     q_human   = sign * (q_motor - zero_offset)
     qd_human  = sign * qd_motor
     tau_motor = sign * tau_human
 
-Signs are derived from the URDF joint axes (exo_rl/sim/exo_hardware.py) and exported in
-deploy_config.json["motor_map"]. Zero offsets come from configs/exo_mk1_fa900.yaml
-(motor_zero_offsets): stand the pilot straight, read the encoders, and write them there.
+Signs come from the URDF joint axes (deploy_config.json["motor_map"]); zero offsets from
+configs/exo_mk1_fa900.yaml (motor_zero_offsets).
 
-Before powering on, verify each joint by hand: flex the pilot's left hip with the exo
-unpowered and confirm q_human[0] increases. Then command a small (+2 Nm) torque with the
-exo off the pilot and confirm the left thigh link swings forward.
+Before powering on: flex the left hip by hand (exo unpowered) and confirm q_human[0] increases;
+then command +2 Nm with the exo off the pilot and confirm the left thigh swings forward.
 """
 from __future__ import annotations
 

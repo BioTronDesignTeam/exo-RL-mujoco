@@ -81,9 +81,7 @@ def test_reward_weights_come_from_config():
 
 
 def test_default_config_keeps_typical_step_reward_positive(cfg):
-    # 'alive' must outweigh a typical step's penalties, or ending the episode early looks attractive.
-    # Hip + knee muscle effort is 0.07-0.29 on the ACE tasks (exo off or helping); helpers up to ~0.5
-    # on average (high knees with helpful torque).
+    # 'alive' must outweigh typical penalties (effort 0.07-0.29, helpers up to ~0.5).
     rw = EffortReward(cfg["reward"], np.full(4, 40.0))
     r, _ = rw(0.3, np.full(6, np.radians(5.0)), np.full(4, 20.0), np.full(4, 18.0), 0.5)
     assert r > 0

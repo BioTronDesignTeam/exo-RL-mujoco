@@ -1,61 +1,21 @@
 """Muscle-driven human for the MyoLeg model (static optimization).
 
-The simulated pilot produces its own muscle activations to follow the reference motion. Each
-physics step:
-
+Each physics step:
     tau_needed = M(q)·qdd_ref + bias(q, qd) - f_ground + PID
     tau_human  = tau_needed - beta * tau_exo               (exo joints only)
     a          = argmin ||W (A a + tau_passive - tau_human)||^2 + reg * ||a||^2,   0 <= a <= 1
 
-M(q)·qdd_ref and bias() (gravity + Coriolis) are inertial/gravity feedforward: the human "knows"
-its own body. f_ground (the joint torques from the last step's contact and constraint forces, what
-the body feels through the feet) is part of the inverse dynamics, so the muscles carry body weight
-from the start instead of waiting for the integral term, which the saturating muscles can't
-afford. W weights the six tracked joints above the held ones.
+beta (exo_adaptation): 1 = human fully offloads exo torque, 0 = human ignores the exo.
 
-beta (exo_adaptation) models how well the human lets the exo help:
-    beta = 1.0  -> human instantly offloads exo torque: kinematics unchanged, effort drops.
-    beta = 0.0  -> human ignores the exo: exo torque perturbs motion, feedback fights it.
-Randomizing beta in training (see randomization.py) keeps the policy from relying on a perfectly
-cooperative human. The human offloads the exo torque of the same step: an adapted wearer
-anticipates the exo rather than reacting to it (a one-step reaction delay made the hip muscles
-fight knee assistance and cancelled the benefit).
+Six tracked joints (hip flexion, knee, ankle per side) follow the reference; the rest are held
+at 0, with an optional hip reserve torque on hip adduction/rotation (not counted as effort).
+Torques are projected onto the controlled joints via the coupling Jacobian (MyoLeg's knee).
+Excitations reach the solved activation in one step where muscle dynamics allow.
 
-The six tracked joints (hip flexion, knee, ankle per side) follow the reference;
-hip adduction/rotation, subtalar, and MTP are held at 0. The muscles can't hold the hip ones while
-also tracking flexion (without help the hips end up against their adduction and rotation limits),
-so with hip_reserve a reserve torque (NOT human effort, reported as hip_reserve) supplies what the
-muscles leave missing on hip adduction/rotation, up to hip_reserve_max_nm. A = moment arms x active muscle force
-at the current fiber length and velocity, tau_passive = passive muscle force; both come from
-MuJoCo's muscle model. MyoLeg's knee is a coupled mechanism: the tibia translations and the
-patella follow the knee angle through equality constraints, and the quadriceps act on the knee
-only through the patella. Everything is therefore projected onto the controlled joints with the
-coupling Jacobian C = dq / dq_controlled: torques C^T tau, accelerations C qdd.
-Activations follow MuJoCo's first-order activation dynamics (10 ms rise, 40 ms fall): the
-excitation is chosen to reach the solved activation in one step, clipped to [0, 1]. Torque the muscles can't produce is simply missing: a
-weak or badly placed muscle set shows up as tracking error, not as hidden help.
+Effort (muscle.effort): "mean" = mean(a^2); "strength_weighted" = sum(F0 a^2) / sum(F0).
 
-Effort (config muscle.effort):
-    mean               mean(a^2) over the 80 muscles, the usual static-optimization cost; every
-                       muscle counts the same, so a small shin muscle weighs as much as a vastus
-    strength_weighted  sum(F0 a^2) / sum(F0), F0 = each muscle's peak isometric force; big muscles
-                       count in proportion to their size
-group_activation() gives the mean activation per muscle group (quads, glutes, ...) for reports.
-
-Balance: the synthetic reference angles were designed for a simpler planar body; on MyoLeg they put the whole-body
-COM 4-6 cm behind the feet. update_balance() slowly (1 s) shifts the posture until the COM sits
-over the middle of the foot contacts: forward by ankle dorsiflexion with equal hip extension,
-sideways by opposite hip adduction. Tracking is against the shifted reference. While the reference
-moves (walk, backward walk) the shift decays to 0 instead (unless balance_when_moving): in gait the
-COM trails the front foot in every double support, so the correction would keep leaning forward.
-
-Root residuals (NOT human effort, logged separately): a forward-velocity helper and a trunk
-orientation helper (pitch to the reference, roll and yaw to 0) standing in for the balance
-strategy a leg-only model lacks, plus lateral velocity damping; with com_damping the velocity
-helpers act on the COM, so a squat's hip shift isn't resisted. Vertical is unactuated, so the
-muscles carry body weight + payload. Typical helper loads: squat ~50 Nm pitch, high knees /
-quick steps ~200 Nm. Large residuals mean the reference and the model disagree and the effort
-numbers are less trustworthy.
+update_balance() slowly shifts the posture so the COM sits over the feet.
+Root residuals (velocity and trunk orientation helpers) are logged separately, not as effort.
 """
 from __future__ import annotations
 
@@ -206,12 +166,9 @@ class MuscleHumanController:
         return R.T * gain, R.T @ f0
 
     def update_balance(self, d: mujoco.MjData, dt: float, v_ref: float = 0.0):
-        """Slowly shifts the posture so the whole-body COM sits over the middle of the foot contacts.
-        Forward: ankle dorsiflexion with equal hip extension (shanks and thighs tilt, pelvis keeps its
-        pitch). Sideways: opposite hip adduction on the two legs (pelvis slides over the feet).
-        Quasi-static balance: updated only while both feet are down, and held otherwise; in single
-        stance and gait the COM is not over the feet by design. While the reference moves forward or
-        backward the shift decays to 0 (see the module docstring)."""
+        """Slowly shifts the posture so the COM sits over the middle of the foot contacts
+        (forward: ankle dorsiflexion + hip extension; sideways: opposite hip adduction).
+        Updated only in double support; decays to 0 while the reference moves."""
         if not self.bal_moving and abs(v_ref) > 1e-3:
             self.lean -= min(dt / self.bal_tau, 1.0) * self.lean
             self.support = None
@@ -225,8 +182,7 @@ class MuscleHumanController:
         heading = R[:2, 0] / max(np.linalg.norm(R[:2, 0]), 1e-9)
         gap = con.pos[:d.ncon][on_floor, :2].mean(axis=0) - d.subtree_com[self.root_body][:2]
         gap = np.array([gap @ heading, gap @ np.array([-heading[1], heading[0]])])   # forward, left
-        # Filter the COM-to-support gap (it moves with the body), not the support position, so walking
-        # doesn't leave the target behind.
+        # Filter the COM-to-support gap, not the support position, so walking doesn't lag the target.
         self.support = gap if self.support is None else self.support + min(dt / self.sup_tau, 1.0) * (gap - self.support)
         height = max(d.subtree_com[self.root_body][2] - np.mean(d.xanchor[self.ankles, 2]), 0.3)
         self.lean = np.clip(self.lean + (dt / self.bal_tau) * self.support / height, -self.bal_max, self.bal_max)
@@ -295,9 +251,8 @@ class MuscleHumanController:
         return self.a, tau_muscle[:n]
 
     def excitation(self, act: np.ndarray, target: np.ndarray, dt: float) -> np.ndarray:
-        """Excitation that brings each activation to target within one step under MuJoCo's first-order
-        muscle activation dynamics (rise tau_act*(0.5+1.5a), fall tau_deact/(0.5+1.5a)); clipped to
-        [0, 1], so activations still can't change faster than the muscle allows."""
+        """Excitation that brings each activation to target within one step under MuJoCo's
+        activation dynamics, clipped to [0, 1]."""
         rising = target > act
         tau = np.where(rising, self.tau_act * (0.5 + 1.5 * act), self.tau_deact / (0.5 + 1.5 * act))
         return np.clip(act + tau * (target - act) / dt, 0.0, 1.0)

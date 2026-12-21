@@ -1,12 +1,8 @@
-"""Reference motions for the simulated human to perform.
+"""Reference motions for the simulated human. The synthetic motions are placeholders;
+recorded CSVs go in data/motions/ (see TabulatedMotion).
 
-The synthetic motions below are PLACEHOLDERS so the pipeline runs end-to-end before
-real data exists. Replace them with recorded data by dropping CSV files into
-data/motions/ (format documented in TabulatedMotion) and setting tasks.data_dir.
-
-Conventions (degrees in CSV / generators, radians everywhere else):
-    hip   + = flexion        knee  + = flexion
-    ankle + = dorsiflexion   trunk + = forward lean
+Conventions (degrees in CSV / generators, radians elsewhere):
+    hip + = flexion, knee + = flexion, ankle + = dorsiflexion, trunk + = forward lean
 Joint order: hip_l, knee_l, ankle_l, hip_r, knee_r, ankle_r
 """
 from __future__ import annotations
@@ -55,13 +51,8 @@ def _circ_smooth(x, sigma):
 
 def make_gait_table(hip_mean=10.0, hip_amp=22.0, trunk_deg=3.0, stance=0.62,
                     swing_knee=60.0, clearance=0.02, n=400, hip_waypoints=None, stance_knee=5.0):
-    """Kinematically consistent in-place gait for the low-friction (treadmill) floor.
-
-    Hip follows a cosine; the pelvis height is set by the stance leg(s) with a nearly
-    straight knee; the other stance leg bends to meet it; the swing leg bends enough
-    to clear the floor by `clearance` (fraction of body height). Ankles keep the foot
-    flat. Returns an (n, 6) array in degrees: hip_l, knee_l, ankle_l, hip_r, knee_r, ankle_r.
-    """
+    """Kinematically consistent in-place gait. Returns an (n, 6) array in degrees
+    (hip_l, knee_l, ankle_l, hip_r, knee_r, ankle_r); feet kept flat."""
     phi = np.arange(n) / n
     if hip_waypoints is None:
         hip_l = hip_mean + hip_amp * np.cos(2 * np.pi * (phi - 0.02))
@@ -168,12 +159,9 @@ class TableMotion:
 
 
 class TabulatedMotion:
-    """Periodic motion loaded from a CSV of one (or more) full cycles.
+    """Periodic motion from a CSV of one or more full cycles, looped.
 
-    Required columns: time (s), hip_l, knee_l, ankle_l, hip_r, knee_r, ankle_r (deg)
-    Optional column:  trunk (deg, forward lean +)
-    The time span of the file is treated as one period and looped.
-    """
+    Columns: time (s), hip_l, knee_l, ankle_l, hip_r, knee_r, ankle_r (deg); optional trunk (deg)."""
 
     def __init__(self, path: str, name: str | None = None):
         with open(path, newline="") as f:
@@ -196,9 +184,7 @@ class TabulatedMotion:
 
 _WALK = make_gait_table(trunk_deg=3.0)
 _BACK_WALK = make_gait_table(hip_mean=5.0, hip_amp=18.0, trunk_deg=0.0)
-# Extra test motions (not in the default training task list):
-# Grounded running: bent knees, fast cadence, one foot always down (no flight phase; this
-# simplified human can't generate the push-off for true flight).
+# Extra test motions (not trained by default). Grounded running: no flight phase.
 _JOG = make_gait_table(trunk_deg=8.0, stance=0.55, swing_knee=85.0, stance_knee=30.0, clearance=0.03,
                        hip_waypoints=[(0.0, 22), (0.55, -10), (0.62, -10), (0.88, 28)])
 _HIGH_KNEES_TRAVEL = make_gait_table(trunk_deg=5.0, stance=0.55, swing_knee=105.0, clearance=0.03,
@@ -207,12 +193,11 @@ _HIGH_KNEES_TRAVEL = make_gait_table(trunk_deg=5.0, stance=0.55, swing_knee=105.
 SYNTHETIC = {
     "walk": TableMotion("walk", 1.10, _WALK, trunk_deg=3.0),
     "backward_walk": TableMotion("backward_walk", 1.30, _BACK_WALK, trunk_deg=0.0, reverse=True),
-    # Grounded running has large trunk pitching moments; a firmer trunk helper keeps it stable.
+    # Firmer trunk helper for running's large pitching moments.
     "jog": TableMotion("jog", 0.75, _JOG, trunk_deg=8.0, residual_overrides={"pitch_kp": 4000, "pitch_kd": 400}),
     "high_knees_travel": TableMotion("high_knees_travel", 0.90, _HIGH_KNEES_TRAVEL, trunk_deg=5.0),
     "squat": PeriodicMotion("squat", 2.50, squat=True),
-    # Medium paces: the exo (40 Nm, real mass) targets everyday-to-brisk speeds, not sprint drills.
-    # At the old 0.70 s / 0.45 s the person couldn't keep up and the exo couldn't help.
+    # Everyday-to-brisk paces; faster ones were beyond the model and the 40 Nm exo.
     "high_knees": PeriodicMotion("high_knees", 1.00, _high_knees, trunk_deg=5.0),     # 60 lifts/min per leg
     "quick_steps": PeriodicMotion("quick_steps", 0.65, _quick_steps, trunk_deg=3.0),  # 92 steps/min per leg
 }

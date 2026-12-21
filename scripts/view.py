@@ -6,8 +6,7 @@
     python scripts/view.py --run runs/mk1 --task squat --record squat.mp4   # no window needed
     python scripts/view.py --save-xml model.xml                  # dump the generated MJCF
 
-macOS: the live viewer needs `mjpython scripts/view.py ...` (installed with mujoco).
-Headless recording on Linux: MUJOCO_GL=egl (GPU) or MUJOCO_GL=osmesa (CPU).
+macOS: use mjpython. Headless Linux: MUJOCO_GL=egl or osmesa.
 """
 from __future__ import annotations
 

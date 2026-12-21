@@ -1,25 +1,11 @@
 """The TD3/DDPG training loop behind scripts/train.py.
 
-One iteration of Trainer.run():
+One iteration of Trainer.run(): act -> simulate -> learn (overlapping the simulation with
+parallel envs) -> store -> evaluate / checkpoint.
 
-    1. act       random actions during the start_steps warm-up, else policy + exploration noise
-    2. simulate  every env takes one control step (in worker processes when num_envs > 1)
-    3. learn     updates_per_step gradient updates per collected transition; with parallel envs
-                 this runs WHILE the envs simulate (step_async ... step_wait)
-    4. store     transitions go into the replay buffer; finished episodes go to episodes.csv
-    5. housekeep evaluation (eval.csv, best.pt, top/), latest.pt / step_N.pt, --max-minutes stop
-
-Checkpoint choice: each evaluation's score (exo_rl/evaluation.py) is averaged with the previous
-ones (train.best_smooth evaluations), so a checkpoint must be good over a stretch of training,
-not once by luck. best.pt has the best smoothed score; checkpoints/top/ keeps the train.keep_top
-best, the candidates for scripts/final_check.py.
-
-With the reference settings (num_envs=1, updates_per_step=1, eval_async=false) training is
-reproducible bit for bit: one env, step -> store -> update, a fixed order of random draws.
-CONTRIBUTING.md ("Refactors must not change results") explains how to check that a change keeps
-it that way. The defaults are faster: 8 parallel envs and background evaluation.
-
-Warm start (train.py --init-from, usually a bc.pt from pretrain_bc.py): see WarmStartSchedule.
+best.pt is chosen by the score averaged over train.best_smooth evaluations; checkpoints/top/
+keeps the train.keep_top best for scripts/final_check.py.
+With num_envs=1, updates_per_step=1, eval_async=false training is bit-for-bit reproducible.
 """
 from __future__ import annotations
 
@@ -68,14 +54,12 @@ def crossed(prev: int, cur: int, every: int) -> bool:
 
 @dataclass
 class WarmStartSchedule:
-    """Protects an initialized policy from the still-untrained critic (only with --init-from).
+    """Protects an initialized policy from the untrained critic (only with --init-from).
 
-    Counted in env steps after learning starts (after start_steps):
-      [0, freeze_steps)                      only the critic learns
-      then for bc_decay_steps                actor loss = -Q/mean|Q| + w * ||pi - pi_init||^2,
-                                             w decays linearly from bc_weight to bc_weight_min
-    A floor above 0 keeps a small pull toward the initial policy for the rest of training;
-    with 0, RL alone took over and performance dropped once w reached 0.
+    In env steps after start_steps:
+      [0, freeze_steps)   only the critic learns
+      then                actor loss = -Q/mean|Q| + w * ||pi - pi_init||^2,
+                          w decays linearly from bc_weight to bc_weight_min over bc_decay_steps
     """
     freeze_steps: int = 0
     bc_weight: float = 0.0
@@ -146,8 +130,7 @@ class Trainer:
         self.snap_dir = os.path.join(run_dir, "resume")
         tr, ag = cfg["train"], cfg["agent"]
 
-        # Keep this order: seeding and object construction consume random numbers, so
-        # reordering them changes training results.
+        # Keep this order: reordering changes the random draws and thus results.
         seed = int(cfg.get("seed", 0))
         np.random.seed(seed)
         torch.manual_seed(seed)
@@ -313,8 +296,7 @@ class Trainer:
             print(f"[eval ] step {ev.step}: score {score:+.1f} (smoothed {smooth:+.1f}) | mean effort reduction "
                   f"{mean_red:+.1f}% | fail rate {fail:.2f} | "
                   + " ".join(f"{t}:{v['score_pct']:+.0f}" for t, v in res.items()))
-            # Until best_smooth evaluations exist the average is over fewer (noisier); those early
-            # ones rank below every full average, so they only hold best.pt until the first one.
+            # Partial averages (fewer than best_smooth evals) always rank below full ones.
             key = smooth if len(self.score_hist) >= self.best_smooth else smooth - 1e6
             self._keep_top(ev, key)
             if key > self.best:

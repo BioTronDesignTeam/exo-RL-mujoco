@@ -3,33 +3,27 @@
     python -m deploy.run_hardware --export runs/mk1/export --sim     # dry run against the simulator
     python -m deploy.run_hardware --export runs/mk1/export --torque-scale 0.3   # real exo, first tests
 
-To connect your hardware, implement HardwareInterface for your motor drivers / IMUs
-(or a ROS 2 node that publishes/subscribes the same fields). read_sensors() must return
-the same dict layout as MyoHumanExoModel.sensors():
+Implement HardwareInterface for your drivers. read_sensors() returns the same dict as
+MyoHumanExoModel.sensors():
 
     q_exo[4], qd_exo[4]      rad, rad/s   order hip_l, knee_l, hip_r, knee_r; + = flexion
-    trunk_pitch              rad          + = forward lean (from pelvis IMU orientation filter)
-    gyro_pelvis/thigh_l/thigh_r[3]  rad/s  in the IMU frame (x forward, z up when standing)
+    trunk_pitch              rad          + = forward lean
+    gyro_pelvis/thigh_l/thigh_r[3]  rad/s  IMU frame (x forward, z up when standing)
     acc_pelvis/thigh_l/thigh_r[3]   m/s^2  specific force, same frames
-    stamp                    s      time.perf_counter() when the readings were taken (watchdog)
+    stamp                    s      time.perf_counter() of the readings (watchdog)
 
-Sign conventions and frames MUST match the simulator; verify them one sensor at a time
-with the exo unpowered before closing the loop. Use deploy.joint_map.MotorMap (signs are
-exported in deploy_config.json) to convert encoder readings to the human convention and
-torque commands back to motor convention inside your HardwareInterface:
+Signs and frames must match the simulator; verify each sensor with the exo unpowered.
+Convert with deploy.joint_map.MotorMap:
 
     mmap = MotorMap.from_config(ctrl.cfg)
     q_exo  = mmap.q_to_human(encoders)        # in read_sensors()
     motor_cmd = mmap.tau_to_motor(tau)        # in send_torque()
 
-Safety: the checks here are a second layer on top of the pipeline's limits. The motor
-drivers/firmware must enforce their own torque limits and a hardware e-stop.
-  * soft start / stop: torque ramps up over --ramp seconds and back down at the end
-  * --torque-scale: run at a fraction of the trained torque (first tests on a person)
-  * watchdog: stops if the sensor readings are older than 30 ms (needs "stamp"), or the loop
-    misses its deadline 5 ticks in a row
+Safety (on top of firmware torque limits and a hardware e-stop):
+  * soft start / stop over --ramp seconds; --torque-scale for first tests
+  * watchdog: readings older than 30 ms, or 5 missed deadlines in a row
   * stops on joint limits, joint speed, non-finite values, or torque above exo.max_torque
-On any fault the loop stops at once and disable() is called (no ramp down).
+On a fault the loop stops at once and calls disable() (no ramp down).
 """
 from __future__ import annotations
 
@@ -77,8 +71,7 @@ class SimHardware(HardwareInterface):
 
     def connect(self):
         self.env.reset(options={"task": self.task, "nominal": True})
-        # Drive the env with torques instead of actions: make its own pipeline a pass-through
-        # (action = tau / SCALE), since the deploy controller already applied the real pipeline.
+        # Pass-through pipeline: the controller already applied the real one.
         p = self.env.pipeline
         p.alpha, p.action_scale = 0.0, np.full(4, self.SCALE)
         p.tau_max, p.rate_limit, p.directions = np.full(4, 1e6), 1e12, ["both"] * 4

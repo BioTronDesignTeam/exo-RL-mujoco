@@ -1,22 +1,12 @@
-"""Pick the final controller: test the run's best checkpoints on many NEW random people.
+"""Pick the final controller: test the run's best checkpoints on many new random people.
 
     python scripts/final_check.py --run runs/mk1                  # checkpoints/top/, 20 people
-    python scripts/final_check.py --run runs/mk1 --people 40      # more people: surer, slower
+    python scripts/final_check.py --run runs/mk1 --people 40
     python scripts/final_check.py --run runs/mk1 --ckpts best.pt latest.pt
 
-Why: during training, best.pt is chosen on the same 5 people per task every time, so it can win
-partly by luck or by suiting those 5. Here every candidate is tested on the same fresh people
-(randomized size, cooperation beta, delays, noise; seeds the training evaluation never uses),
-each compared with that person with the exo switched off, and scored like during training
-(exo_rl/evaluation.py: cost reduction - whole-body increase - 100 x fail rate).
-
-Candidates: checkpoints/top/ (the train.keep_top best of the run), or --ckpts (names in
-checkpoints/ or paths). Ranked by the mean score over tasks; the worst task is shown too.
-"behind by" compares each candidate with the winner person by person; a gap smaller than its
-+- (about 95% confidence) is too close to call.
-
-Writes runs/<name>/final_check.csv (per candidate and task) and copies the winner to
-checkpoints/final.pt. Export it with: scripts/export_policy.py --run runs/<name> --ckpt final.pt
+Candidates are ranked by mean score over tasks (scored as in training, against each person
+with the exo off). Writes runs/<name>/final_check.csv and copies the winner to
+checkpoints/final.pt.
 """
 from __future__ import annotations
 

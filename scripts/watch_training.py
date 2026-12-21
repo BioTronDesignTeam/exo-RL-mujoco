@@ -1,15 +1,10 @@
-"""Watch a policy while it trains: reloads checkpoints/latest.pt whenever training rewrites it.
+"""Watch a policy while it trains: reloads checkpoints/latest.pt whenever it changes.
 
     python scripts/watch_training.py --run runs/mk1                      # live viewer
     python scripts/watch_training.py --run runs/mk1 --tasks squat walk --speed 0.5
     python scripts/watch_training.py --run runs/mk1 --record-dir runs/mk1/videos   # headless
 
-Run it in a second terminal next to train.py (training itself stays headless). The live
-viewer cycles through --tasks, one episode each (nominal pilot), and switches to a new policy
-as soon as one appears. --record-dir instead saves a --seconds video per task for every new
-checkpoint: DIR/step_000120000_squat.mp4.
-
-macOS: the live viewer needs `mjpython scripts/watch_training.py ...`.
+Run it in a second terminal next to train.py. macOS: use mjpython.
 """
 from __future__ import annotations
 

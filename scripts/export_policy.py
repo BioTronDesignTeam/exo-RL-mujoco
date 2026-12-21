@@ -2,11 +2,7 @@
 
     python scripts/export_policy.py --run runs/mk1 --height 1.78 --mass 72
 
-Writes runs/<name>/export/:
-    policy.onnx          ONNX actor (obs -> action in [-1, 1]); runs with onnxruntime, no torch needed
-    deploy_config.json   everything the hardware loop needs to rebuild the SAME observation
-                         builder and torque pipeline used in training, plus the pilot's limb
-                         parameters for the feedforward term.
+Writes runs/<name>/export/policy.onnx and deploy_config.json.
 """
 from __future__ import annotations
 

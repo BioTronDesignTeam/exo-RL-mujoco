@@ -1,22 +1,12 @@
-"""Evaluate a trained policy against the exo-off and not-wearing-the-exo baselines.
+"""Evaluate a trained policy against the exo-off and no-exo baselines.
 
     python scripts/evaluate.py --run runs/mk1                  # uses best.pt
     python scripts/evaluate.py --run runs/mk1 --ckpt latest.pt --episodes 5
     python scripts/evaluate.py --run runs/mk1 --randomized 10      # + 10 random pilots per task
     python scripts/evaluate.py --run runs/mk1 --set exo.alpha=0.5 --tag ff   # with a config override
 
-Writes to runs/<name>/eval_<ckpt>[_<tag>]/:
-    summary.csv                per task and mode: effort (hip + knee muscles, what the reward uses),
-                               effort_all (whole body), reduction vs off, tracking, torques
-                               (+ "net_vs_no_exo_pct" when a CAD exo is mounted: the ACE-style
-                               comparison against the pilot NOT wearing the exo at all)
-    effort_by_task.png         human effort with/without exo (the ACE-relevant plot)
-    gait_<task>.png            hip/knee angle vs % cycle (sim vs reference) and human torque
-                               with/without exo, for each cyclic task
-    muscle_groups.csv          mean activation per muscle group (quads, glutes, ..., shin)
-                               for no exo / exo off / policy
-    summary_randomized.csv     with --randomized N: the same comparison over N fixed random
-                               pilots (body size, strength, latency, noise...), one episode each
+Writes to runs/<name>/eval_<ckpt>[_<tag>]/: summary.csv, effort_by_task.png, gait_<task>.png,
+muscle_groups.csv, and summary_randomized.csv (with --randomized).
 """
 from __future__ import annotations
 

@@ -1,16 +1,8 @@
 """Observation construction, shared by the simulator and the hardware.
 
-Input is a raw sensor dict with the same keys in sim (MyoHumanExoModel.sensors()) and on
-hardware (HardwareInterface.read_sensors in deploy/run_hardware.py):
-    q_exo[4], qd_exo[4]           encoder angles / velocities, exo joint order
-    trunk_pitch                   trunk pitch estimate from the pelvis IMU
-    gyro_{pelvis,thigh_l,thigh_r}[3], acc_{pelvis,thigh_l,thigh_r}[3]
-
-Per frame:  scaled sensors (+ previous action) (+ gait-phase features)
-Output:     the last `history` frames stacked, oldest first.
-
-The history window gives the policy temporal context so it can tell a squat from a
-high knee or backward step from a single ambiguous instant.
+Input: the sensor dict (MyoHumanExoModel.sensors() / HardwareInterface.read_sensors()).
+Per frame: scaled sensors (+ previous action) (+ gait-phase features).
+Output: the last `history` frames stacked, oldest first.
 """
 from __future__ import annotations
 
@@ -26,10 +18,7 @@ SCALE = {"q": 1.0 / np.pi, "qd": 1.0 / 10.0, "pitch": 1.0 / np.pi, "gyro": 1.0 /
 
 class PhaseEstimator:
     """Gait phase per leg from the hip-angle phase portrait: phi = atan2(-v_n, q_n).
-
-    Center and amplitude are tracked with slow exponential averages so the estimate adapts
-    to each task and user without any reference data.
-    """
+    Center and amplitude are tracked with slow exponential averages."""
 
     def __init__(self, dt: float, tau: float = 2.0):
         self.a = dt / tau

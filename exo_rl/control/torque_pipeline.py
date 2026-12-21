@@ -1,16 +1,9 @@
 """Exo torque pipeline, shared by the simulator and the real hardware.
 
     tau_cmd = alpha * tau_ff(runtime signals) + action_scale * action
-    -> direction constraint (e.g. cable can only pull)
-    -> saturation |tau| <= tau_max
-    -> rate limit |d tau / dt| <= rate_limit
+    -> direction constraint -> saturation |tau| <= tau_max -> rate limit
 
-Rules that keep training and deployment identical:
-  * Only signals available at runtime are used (measured joint angles, trunk pitch
-    estimate). No recorded/reference motion data enters this pipeline (the hardware has none).
-  * The env and deploy/controller.py both construct this same class from the same config.
-  * Hardware must still enforce its own independent torque/rate limits in firmware.
-
+Uses only runtime signals (no reference motion). Firmware must still enforce its own limits.
 Exo joint order: hip_l, knee_l, hip_r, knee_r. Sign: + = flexion torque.
 """
 from __future__ import annotations
@@ -41,11 +34,7 @@ class LimbParams:
 
 def limb_gravity_torque(hip, knee, trunk_pitch, lp: LimbParams):
     """Torques (hip, knee) that cancel the gravity load of a free-swinging leg.
-
-    Absolute segment angles from vertical (+ = forward): thigh = hip - pitch,
-    shank = hip - pitch - knee. Valid for swing; in stance the leg is supported, which
-    is why this term is weighted by alpha and not trusted on its own.
-    """
+    Segment angles from vertical: thigh = hip - pitch, shank = hip - pitch - knee."""
     th_t = hip - trunk_pitch
     th_s = th_t - knee
     m_sf = lp.shank_foot_mass

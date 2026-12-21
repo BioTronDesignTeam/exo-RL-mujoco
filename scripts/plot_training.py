@@ -3,10 +3,6 @@
     python scripts/plot_training.py --run runs/mk1                      # -> runs/mk1/training.png
     python scripts/plot_training.py --run runs/mk1 --smooth 50          # heavier smoothing
     python scripts/plot_training.py --run runs/a runs/b --out cmp.png    # compare runs
-
-One run: smoothed total reward per episode, smoothed human effort, and eval effort reduction per task,
-with the best.pt step marked. Several runs: the same graphs with one color per run, and the eval graph
-shows each run's checkpoint score (default output runs/compare_training.png).
 """
 from __future__ import annotations
 

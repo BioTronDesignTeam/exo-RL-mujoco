@@ -2,12 +2,7 @@
 
     python scripts/prepare_urdf.py MkI_FA900_Full_Body_Assembly assets/exo_mk1_fa900
 
-Reads <export>/urdf/<name>.urdf and <export>/meshes/*.STL and writes to the output folder:
-    <name>.urdf     mesh paths rewritten to meshes_hi/ (relative), MuJoCo compiler block added
-    meshes_hi/      meshes decimated to <= --hi-faces triangles (viewing)
-    meshes_lo/      meshes decimated to <= --lo-faces triangles (training)
-Decimation is vertex clustering on a grid: coarse, but the exo meshes are visual only (mass and
-inertia come from the URDF <inertial> tags, and the exo has no collision geometry).
+Writes <name>.urdf, meshes_hi/ (viewing) and meshes_lo/ (training), decimated by vertex clustering.
 """
 from __future__ import annotations
 

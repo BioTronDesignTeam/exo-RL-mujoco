@@ -1,19 +1,11 @@
 """Experience collection from one env (in-process) or several (subprocesses).
 
-Both runners expose the same interface so train.py / pretrain_bc.py have one loop:
-
     obs, tasks = runner.reset()                    # obs: (num_envs, obs_dim)
     runner.step_async(actions)                     # actions: (num_envs, act_dim)
-    ...                                            # learn here while the envs simulate
-    obs, transitions = runner.step_wait()          # obs to act on next; one Transition per env
+    obs, transitions = runner.step_wait()          # one Transition per env
 
-Transition.next_obs is always the TRUE next observation. When an env finished this step
-it is the episode's final observation (not the first observation of the next episode,
-which is what `obs` holds for that env), and Transition.reset_task names the new episode.
-
-SingleRunner steps inside step_wait (overlap=False), so the caller keeps the classic
-step -> store -> update order. VectorRunner uses gymnasium's AsyncVectorEnv with same-step
-autoreset; step_async() returns immediately so updates overlap the simulation.
+Transition.next_obs is the true next observation (the final one when an episode ended).
+SingleRunner steps inside step_wait; VectorRunner uses AsyncVectorEnv so updates overlap stepping.
 """
 from __future__ import annotations
 
@@ -36,9 +28,8 @@ class Transition(NamedTuple):
 
 
 def make_env(cfg: dict, seed: int, lean_info: bool = True) -> ExoAssistEnv:
-    """Top-level (picklable) env factory for subprocess workers.
-    Workers must NOT ignore Ctrl+C / Ctrl+Break: on Windows the main process waiting on their pipes
-    isn't woken by Ctrl+Break, so a worker exiting is what lets it see the interrupt."""
+    """Picklable env factory for subprocess workers. Workers must not ignore Ctrl+C / Ctrl+Break
+    (on Windows that is what lets the main process see the interrupt)."""
     return ExoAssistEnv(cfg, seed=seed, lean_info=lean_info)
 
 

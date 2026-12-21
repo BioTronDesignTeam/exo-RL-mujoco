@@ -1,12 +1,7 @@
 """Deployment controller: sensors in, exo torque out.
 
-Uses the SAME ObservationBuilder and ExoTorquePipeline classes as training, configured
-from deploy_config.json, so the network sees identical inputs and its output goes through
-identical feedforward / saturation / rate limiting. The network is fixed: no
-learning happens on the device.
-
-tests/test_consistency.py replays a simulated sensor log through this class and checks
-that the torques match the training environment exactly.
+Uses the same ObservationBuilder and ExoTorquePipeline as training (from deploy_config.json).
+Checked against the training env by tests/test_consistency.py.
 """
 from __future__ import annotations
 
@@ -69,11 +64,8 @@ class DeployController:
         return np.clip(a, -1.0, 1.0)
 
     def step(self, sensors: dict) -> np.ndarray:
-        """One control tick. Same order as ExoAssistEnv:
-        obs_k = build(sensors_k, action_{k-1});  action_k = policy(obs_k);
-        tau_k = pipeline(action_k, sensors_k)
-        Returns torque for [hip_l, knee_l, hip_r, knee_r] (Nm, + = flexion).
-        """
+        """One control tick, same order as ExoAssistEnv. Returns torque for
+        [hip_l, knee_l, hip_r, knee_r] (Nm, + = flexion)."""
         obs = self.obs_builder(sensors, self.prev_action)
         action = self._infer(obs)
         tau = self.pipeline(action, np.asarray(sensors["q_exo"], dtype=float), float(sensors["trunk_pitch"]))

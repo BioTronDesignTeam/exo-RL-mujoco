@@ -1,30 +1,15 @@
 """Exoskeleton assistance environment.
 
-One control step (control_dt, default 10 ms = 100 Hz):
-  1. Pipeline turns the policy action into an exo torque command, using only the
-     (noisy) sensor readings the hardware would have.
-  2. Command passes through a randomized actuator latency + torque tracking noise.
-  3. The sim runs frame_skip physics substeps. Each substep, the muscle-driven human
-     (sim/muscle_human.py on the MyoLeg model, sim/myo_model.py) solves for the muscle
-     activations that follow the reference, offloading the exo torque (scaled by beta).
-     The exo torque is applied by its motors.
-  4. Reward = alive - muscle effort - helpers - tracking - smoothness - magnitude. Effort counts the
-     muscle groups in reward.effort_groups (default: the hip and knee muscles the exo can
-     help); whole-body effort is reported as reward_terms["effort_all"]. Tracking is
-     measured against the balance-shifted reference the muscles follow. Helpers are the
-     non-muscle forces the simulated person gets (hip reserve, pelvis balance forces).
+One control step (control_dt, default 10 ms):
+  1. The pipeline turns the action into an exo torque from (noisy) sensor readings.
+  2. Actuator latency and torque tracking noise are applied.
+  3. frame_skip physics substeps; the muscle-driven human (sim/muscle_human.py) follows the
+     reference, offloading beta * exo torque.
+  4. Reward (envs/rewards.py): alive - effort - helpers - tracking - smoothness - magnitude.
 
-exo_mode (reset option or constructor arg) is for evaluation baselines:
-  "policy"       normal operation
-  "off"          exo applies zero torque (human-alone baseline)
-  "feedforward"  pipeline with action = 0 (hand-designed baseline only)
-
-lean_info=True (training) returns only the small info fields training needs
-(reward_terms, task, terminated_reason, tau_needed), so vector-env workers pickle little.
-
-info["tau_needed"] (also self.tau_needed) is the torque the human needed at hip_l, knee_l,
-hip_r, knee_r before offloading any exo torque, averaged over the control step. It is
-privileged (sim-only) information for the warm-start teacher (exo_rl/warmstart.py).
+exo_mode: "policy" | "off" (zero torque) | "feedforward" (action = 0).
+lean_info=True returns only the info fields training needs.
+info["tau_needed"]: human torque needed before exo offloading (sim-only, for exo_rl/warmstart.py).
 """
 from __future__ import annotations
 
@@ -109,12 +94,8 @@ class ExoAssistEnv(gym.Env):
         return min(term["min_pelvis_height_frac"] * leg, lowest - term.get("fall_margin_frac", 0.1) * leg)
 
     def start_pose(self):
-        """Pose the human at the reference's t=0, moving with it: joints, forward speed, and the
-        pelvis' vertical / pitch velocity with the feet on the floor.
-
-        The vertical speed is used only for in-place motions (squats, steps on the spot): in gait
-        the lowest point of the feet rocks heel to toe, so the pose height changes much faster than
-        a real pelvis (up to 1 m/s vs ~0.3) and a start at that speed lost tracking."""
+        """Pose the human at the reference's t=0, moving with it (joints, forward speed, pelvis
+        vertical / pitch velocity). Vertical speed is used only for in-place motions."""
         q, qd, _, trunk, trunk_d = self.ref.sample(0.0)
         vx, vz, h = self._v_ref(0.0), 0.0, 2e-3
         if abs(vx) < 0.05:

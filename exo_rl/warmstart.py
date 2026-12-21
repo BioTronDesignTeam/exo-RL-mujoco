@@ -1,15 +1,9 @@
 """Warm start: a privileged teacher, behavior-cloned into the TD3 actor before RL fine-tuning.
 
-In simulation we know the torque the human needs (env info["tau_needed"]). The teacher
-supplies a fraction k of it:
-
     a_teacher = clip(k * tau_needed / action_scale, -1, 1)
 
-Labels. The exo torque commanded after observation o_t acts during the following control
-steps (rate limit, latency, and the human's one-step reaction), so the label for o_t uses
-tau_needed from `label_offset_steps` steps after the step o_t led into (default 1): the
-student learns to anticipate. The teacher that DRIVES the exo during data collection can
-only use the past (the latest tau_needed), so it lags; the student can do better.
+The label for o_t uses tau_needed from `label_offset_steps` later, so the student learns to
+anticipate.
 """
 from __future__ import annotations
 
@@ -68,9 +62,8 @@ def mse(actor, x: np.ndarray, y: np.ndarray, device="cpu") -> float:
 
 
 class Collector:
-    """Steps the envs (an exo_rl.envs.vector runner), executing the teacher's action mixed with
-    the current BC policy, and turns trajectories into (observation, teacher label) pairs.
-    Every transition is also stored in `buffer` (if given) to prefill RL later."""
+    """Steps the envs with the teacher's action mixed with the current BC policy and returns
+    (observation, teacher label) pairs. Transitions also go into `buffer` if given."""
 
     def __init__(self, runner, ws: dict, action_scale, buffer: ReplayBuffer | None = None):
         self.runner, self.scale, self.buffer = runner, action_scale, buffer

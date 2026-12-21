@@ -1,9 +1,4 @@
-"""Domain randomization, including the payload.
-
-Sampled once per episode. Ranges live in configs/*.yaml under `randomization`.
-Center the actuator/sensor ranges on values measured from your hardware (system ID)
-before trusting them.
-"""
+"""Domain randomization, sampled once per episode. Ranges: `randomization` in configs/*.yaml."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field

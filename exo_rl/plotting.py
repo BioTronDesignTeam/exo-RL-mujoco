@@ -12,8 +12,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import yaml  # noqa: E402
 
-# Style rules shared by every training plot: colors in this fixed order,
-# assigned per task (or per run) and never by rank, so a task keeps its color in every plot.
+# Fixed color order, assigned per task (or run), so colors stay consistent across plots.
 COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
 TASKS = ["squat", "high_knees", "quick_steps", "backward_walk", "walk", "jog", "high_knees_travel"]
 DPI = 130
@@ -21,11 +20,8 @@ LINE_W = 2 * 72 / DPI  # matplotlib widths are in points (1/72 inch): this is 2 
 
 
 def read_csv(path: str, cols: list[str]) -> dict:
-    """Read the given numeric columns of a CSV into {col: [float, ...]}.
-
-    A missing file gives empty lists. A row with a missing or unreadable value is skipped:
-    that is a half-written last line you get while training is still writing the file.
-    """
+    """Read numeric columns of a CSV into {col: [float, ...]}. Missing file -> empty lists;
+    unreadable rows (e.g. a half-written last line) are skipped."""
     out = {c: [] for c in cols}
     if not os.path.exists(path):
         return out
@@ -47,13 +43,8 @@ def load_episodes(run_dir: str) -> dict:
 
 
 def load_eval(run_dir: str) -> dict:
-    """{task: {"step", "reduction", "fail", "score"}} from <run_dir>/eval.csv, as numpy arrays.
-    score is the checkpoint score per task (score_pct); runs from before it existed use
-    effort reduction - 100 x fail rate.
-
-    eval.csv has one row per task per evaluation; each task's rows stay in step order.
-    Returns {} when there is no eval.csv yet (before the first evaluation).
-    """
+    """{task: {"step", "reduction", "fail", "score"}} from <run_dir>/eval.csv as numpy arrays;
+    {} if there is no eval.csv yet."""
     path = os.path.join(run_dir, "eval.csv")
     if not os.path.exists(path):
         return {}
@@ -81,14 +72,11 @@ def load_run(run_dir: str) -> tuple[dict, dict]:
 
 
 def smooth(step: np.ndarray, x: np.ndarray, n: int = 20) -> tuple[np.ndarray, np.ndarray]:
-    """Moving average of x over the last n episodes, paired with the step each window ends at.
-
-    n shrinks to the run length for short runs; n <= 1 returns the data unchanged.
-    """
+    """Moving average of x over the last n episodes, paired with the step each window ends at."""
     n = min(n, len(x))
     if n <= 1:
         return step, x
-    # mode="valid" keeps only full windows: len(x) - n + 1 points, the first ending at step[n - 1]
+    # full windows only: len(x) - n + 1 points
     return step[n - 1:], np.convolve(x, np.ones(n) / n, mode="valid")
 
 
@@ -111,12 +99,7 @@ def best_smooth(run_dir: str) -> int:
 
 
 def eval_scores(ev: dict, metric: str = "mean", smooth: int = 1) -> tuple[np.ndarray, np.ndarray]:
-    """(steps, checkpoint score) for every complete evaluation; empty arrays with no eval data.
-
-    Same rule training uses to save best.pt (eval_score in exo_rl/evaluation.py):
-    mean: mean task score; worst: the worst task's score; then averaged over the last `smooth`
-    evaluations (train.best_smooth).
-    """
+    """(steps, checkpoint score) per evaluation, smoothed as training does for best.pt."""
     if not ev:
         return np.array([]), np.array([])
     n = min(len(g["step"]) for g in ev.values())  # an eval still being written has fewer tasks
@@ -217,11 +200,8 @@ def plot_run(run_dir: str, out: str, n: int = 20) -> str:
 
 
 def plot_compare(run_dirs: list[str], out: str, n: int = 20) -> str:
-    """Several runs on the same three graphs, one fixed color per run (its position in run_dirs).
-
-    The eval graph shows each run's checkpoint score instead of per-task lines (five tasks times
-    several runs would be unreadable), with a star at the step its best.pt was saved.
-    """
+    """Several runs on the same graphs, one color per run; the eval graph shows each run's
+    checkpoint score, with a star at its best.pt step."""
     fig, axes = plt.subplots(3, 1, sharex=True, figsize=(9, 9))
     any_evals = False
     for i, run_dir in enumerate(run_dirs):

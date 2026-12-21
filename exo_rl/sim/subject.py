@@ -1,9 +1,4 @@
-"""The pilot: joint names, subject parameters, and leg segment data.
-
-Shared by the MyoLeg model (myo_model.py), the env, and the hardware export
-(scripts/export_policy.py), which sizes the exo's gravity feedforward for a real pilot from
-Winter's anthropometric ratios (segment_info).
-"""
+"""The pilot: joint names, subject parameters, and leg segment data (Winter's ratios)."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field

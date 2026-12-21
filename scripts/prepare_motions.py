@@ -1,18 +1,11 @@
 """Turn the collected motion recordings into reference motions the human model can perform.
 
-Reads the converted motion collection (the folder holding catalog.json), averages each task's
-continuous recording into one loopable cycle (exo_rl/motion_data.py), then checks it twice:
-    amplitude   averaging kept >= --min-amplitude of every joint's range of motion
-    MyoLeg human performs it with the exo off,
-                nominal and randomized pilots, whole episodes: no falls / lost tracking, mean
-                tracking error < --max-tracking-deg. The recorded ankles are tried first; if the
-                human can't perform them, the feet are kept flat instead.
-Tasks that pass are written as <root>/<task>/<name>.csv; the rest keep their synthetic placeholder
-(load_motions falls back per task). <root>/sources/<name>.json records sources, hashes, processing,
-every metric and why a task was left out; <root>/sources/<name>.md carries the attribution.
-
     python scripts/prepare_motions.py              # recordings in data/motions/<task>/recordings/
     python scripts/train.py --set tasks.source=gatech_ab01
+
+Each task's recording is averaged into one cycle (exo_rl/motion_data.py), then checked for
+amplitude and for whether MyoLeg can perform it. Passing tasks are written to
+<root>/<task>/<name>.csv; details go to <root>/sources/<name>.json and .md.
 """
 from __future__ import annotations
 
@@ -29,8 +22,7 @@ from exo_rl.motion_data import (model_joint_ranges, prepare_cycle, read_angles_c
                                 simulate_task, write_motion_csv)
 from exo_rl.utils import load_config  # noqa: E402
 
-# task -> (recording, relative to the data root, as in sources/catalog.json; kind). Georgia Tech
-# 2023 subject AB01 for all tasks; quick_steps is its approved rapid-stepping approximation.
+# task -> (recording relative to the data root, kind). Georgia Tech 2023 subject AB01.
 TASKS = {
     "squat": ("squat/recordings/gatech_ab01.csv", "squat"),
     "high_knees": ("high_knees/recordings/gatech_ab01.csv", "locomotion"),

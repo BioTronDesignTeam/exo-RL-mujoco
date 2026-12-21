@@ -8,19 +8,7 @@
     python scripts/train.py --name ft --init-from runs/baseline/checkpoints/best.pt   # fine-tune
     python scripts/train.py --name ws --init-from runs/bc/checkpoints/bc.pt   # after pretrain_bc.py
 
-With --init-from, the start_steps warm-up uses the initialized policy (+ exploration noise)
-instead of random actions, and agent.actor_freeze_steps / bc_weight / bc_decay_steps protect
-the initial policy from the still-untrained critic (see exo_rl/agents/td3.py).
-
-The loop itself lives in exo_rl/training.py (Trainer); this file is only the command line.
-
-Outputs in runs/<name>/:
-    config.yaml        exact config used (needed for export/deploy)
-    episodes.csv       per-episode return, length, task, env_id, mean of every reward term
-    eval.csv           per-task effort reduction vs exo-off, tracking, torque stats
-    checkpoints/       latest.pt (every train.latest_every steps), best.pt (by train.best_metric),
-                       step_N.pt; all written atomically (temp file + rename)
-    resume/            snapshot (agent, replay buffer, counters) for --resume
+Outputs in runs/<name>/: config.yaml, episodes.csv, eval.csv, checkpoints/, resume/.
 """
 from __future__ import annotations
 

@@ -118,18 +118,16 @@ class Stats:
 
 
 def exit_after_viewer(code: int = 0):
-    """End the process after a live viewer closed. MuJoCo's passive viewer sometimes segfaults
-    during normal interpreter teardown (seen ~1 in 10 exits on Windows, MuJoCo 3.4); skipping
-    the teardown avoids it. Everything worth keeping must be written before calling this."""
+    """End the process after a live viewer closed, skipping interpreter teardown (MuJoCo's
+    viewer sometimes segfaults there). Write everything worth keeping first."""
     sys.stdout.flush()
     sys.stderr.flush()
     os._exit(code)
 
 
 class LiveView:
-    """MuJoCo passive viewer, paced to `speed` x real time. It displays a copy of the env's
-    first model and mirrors the state into it, so the window survives env.reset() rebuilding
-    the model (the body must stay the same: nominal subjects, or a single episode)."""
+    """MuJoCo passive viewer, paced to `speed` x real time. Mirrors the env's state into a copy of
+    its first model, so the window survives env.reset()."""
 
     def __init__(self, env: ExoAssistEnv, camera: str = "track", speed: float = 1.0):
         import mujoco.viewer

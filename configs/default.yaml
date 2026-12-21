@@ -26,8 +26,7 @@ tasks:
   names: [squat, high_knees, quick_steps, backward_walk, walk]
   data_dir: data/motions     # recorded motions, one folder per task (data/motions/README.md); null = all synthetic
   source: gatech_ab01        # which recording: <data_dir>/<task>/<source>.csv; tasks without one (quick_steps) stay synthetic
-  # Extra test motions, selectable with --task / reset(options={"task": ...}) but not trained
-  # on unless added to `names`: jog (grounded running), high_knees_travel (moves forward).
+  # Extra test motions (not trained unless added to `names`): jog, high_knees_travel.
   extra_motions: [jog, high_knees_travel]
   circuit_prob: 0.3          # fraction of episodes that chain tasks (transitions)
   circuit_segment_seconds: [2.0, 3.5]
