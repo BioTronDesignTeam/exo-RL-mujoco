@@ -24,7 +24,8 @@ then runs on the real exo.
 - **Virtual person:** MyoLeg, a leg model with 80 muscles, in the MuJoCo physics simulator.
 - **Exo:** built from our CAD (URDF) export, with real masses and motors at the hips and knees.
 - **Controller:** a small neural network trained with TD3, a reinforcement learning algorithm.
-- **Hardware:** the controller is exported and runs in a real-time loop on the exo.
+- **Hardware:** the controller is exported and runs on the exo's Jetson Orin Nano through ROS 2
+  ([exo-ros](https://github.com/BioTronDesignTeam/exo-ros)).
 
 ---
 
@@ -66,7 +67,7 @@ exo_rl/       the main code
   control/      exo control code, shared with the real hardware
   agents/       the learning algorithm (TD3)
 scripts/      commands you run (train, view, evaluate, export...)
-deploy/       code that runs on the real exo
+deploy/       runs an exported controller (used by exo-ros)
 tests/        automated tests
 docs/         detailed documentation
 ```
@@ -80,8 +81,7 @@ docs/         detailed documentation
 | [docs/commands.md](docs/commands.md) | Every script and its options |
 | [docs/training.md](docs/training.md) | Training faster, warm start, training on a remote machine, common settings |
 | [docs/simulation.md](docs/simulation.md) | The virtual person, the tasks, using recorded motions, the exo model |
-| [docs/hardware.md](docs/hardware.md) | Running the controller on the real exo |
-| [docs/todo.md](docs/todo.md) | Open tasks you can pick up |
+| [docs/hardware.md](docs/hardware.md) | Running the controller on the real exo with ROS |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How the code fits together, before you change it |
 
 ---
@@ -89,4 +89,3 @@ docs/         detailed documentation
 ## Known issues
 
 - **Motions come from one recorded person** (Georgia Tech AB01); quick steps is still synthetic.
-  See [docs/todo.md](docs/todo.md).

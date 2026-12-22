@@ -1,6 +1,6 @@
 """Observation construction, shared by the simulator and the hardware.
 
-Input: the sensor dict (MyoHumanExoModel.sensors() / HardwareInterface.read_sensors()).
+Input: the sensor dict (MyoHumanExoModel.sensors() / the exo_policy ROS node).
 Per frame: scaled sensors (+ previous action) (+ gait-phase features).
 Output: the last `history` frames stacked, oldest first.
 """

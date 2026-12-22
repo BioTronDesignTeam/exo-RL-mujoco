@@ -135,7 +135,7 @@ draws new values (`randomization:` in the config):
 | Sensor errors fixed for the episode | encoder zero ±2°, IMU tilt ±3°, gyro bias, trunk-angle offset ±2° plus a slow ~1° drift |
 
 These ranges are educated guesses. Once the real exo is measured, center them on the measured
-values (see [todo.md](todo.md)).
+values.
 
 ---
 

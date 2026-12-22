@@ -78,8 +78,7 @@ Keep `agent.bc_weight_min=0.5`. With 0, all three long test runs collapsed once 
 from an old run's `best.pt` instead of starting over. The network size and observation settings
 must stay the same.
 
-> **Known issue:** on the current virtual person, the teacher doesn't yet lower squat effort. See
-> [todo.md](todo.md).
+> **Known issue:** on the current virtual person, the teacher doesn't yet lower squat effort.
 
 ---
 

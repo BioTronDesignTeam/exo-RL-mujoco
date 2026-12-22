@@ -5,7 +5,7 @@ Every script, what it does, and its options. Run them from the repository folder
 - [train.py](#train) · [pretrain_bc.py](#pretrain_bc) · [view.py](#view) · [watch_training.py](#watch_training)
 - [plot_training.py](#plot_training) · [evaluate.py](#evaluate) · [final_check.py](#final_check) ·
   [export_policy.py](#export_policy)
-- [exo_info.py](#exo_info) · [run_hardware.py](#run_hardware) · [tests](#tests)
+- [exo_info.py](#exo_info) · [tests](#tests)
 
 Every script that takes `--config` and `--set` works the same way: `--config` picks a settings file
 (default `configs/default.yaml`), and `--set KEY=VALUE` changes one setting, e.g.
@@ -209,6 +209,8 @@ python scripts/export_policy.py --run runs/mk1 --height 1.78 --mass 72
 It writes `runs/NAME/export/policy.onnx` (the network, checked against PyTorch during export) and
 `deploy_config.json` (settings and motor signs). Running it needs `onnxruntime`, not torch.
 
+To run it on the exo through ROS, see [hardware.md](hardware.md).
+
 ---
 
 <a id="exo_info"></a>
@@ -229,30 +231,6 @@ It prints the exo's masses, how well its joints line up with the person's, and t
 
 ---
 
-<a id="run_hardware"></a>
-## `deploy/run_hardware.py`: run the controller on the exo
-
-```bash
-python -m deploy.run_hardware --export runs/mk1/export --sim             # practice run against the simulator
-python -m deploy.run_hardware --export runs/mk1/export --torque-scale 0.3  # real exo, first tests
-```
-
-| Option | Default | What it does |
-|---|---|---|
-| `--export PATH` | required | Output folder of `export_policy.py` |
-| `--sim` | off | Use the simulator instead of the real exo |
-| `--duration S` | `10` | Seconds to run |
-| `--torque-scale F` | `1.0` | Run at this fraction of the trained torque (start low on a person) |
-| `--ramp S` | `2` | Torque fades in over the first S seconds and out over the last S |
-| `--task NAME` | `squat` | Task for `--sim` |
-
-It stops at once (torque off) if the sensor readings are more than 30 ms old, the loop misses its
-deadline 5 ticks in a row, a joint goes past its limit or too fast, or a torque is too high.
-
-Before using it on the real exo, read [hardware.md](hardware.md).
-
----
-
 <a id="tests"></a>
 ## Tests
 
@@ -264,6 +242,6 @@ python -m pytest -n 0 tests/test_exo.py     # without parallel workers (faster f
 
 The same tests run automatically on every pull request.
 
-Some tests are marked as **expected to fail** (`xfail`, shown as `x`). They pin down known problems
-listed in [todo.md](todo.md). When a problem gets fixed, its test starts passing and pytest reports
+Some tests are marked as **expected to fail** (`xfail`, shown as `x`). They pin down known
+problems. When a problem gets fixed, its test starts passing and pytest reports
 it, so you can remove the mark.

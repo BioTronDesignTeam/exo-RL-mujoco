@@ -23,7 +23,8 @@ sensors (sim or hardware)
   -> exo_rl/envs/rewards.py            reward = alive - muscle effort - tracking - smoothness - magnitude
 ```
 
-`exo_rl/control/` is the only code that also runs on the real exo (`deploy/`). Everything else
+`exo_rl/control/` is the only code that also runs on the real exo (through `deploy/controller.py`,
+which the ROS node in [exo-ros](https://github.com/BioTronDesignTeam/exo-ros) imports). Everything else
 is simulation or training.
 
 ## Code map
@@ -41,7 +42,7 @@ is simulation or training.
 | `exo_rl/viewing.py` | Viewer/recording helpers for `view.py` and `watch_training.py` |
 | `exo_rl/plotting.py` | Training-progress plots from `episodes.csv` / `eval.csv` (`scripts/plot_training.py`) |
 | `scripts/` | Command-line entry points only; logic lives in `exo_rl/` |
-| `deploy/` | Hardware loop, motor map, safety monitor |
+| `deploy/` | `controller.py`: runs an exported policy (imported by the `exo_policy` ROS node); `joint_map.py`: motor signs |
 
 ## Where to change what
 
