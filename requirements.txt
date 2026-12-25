@@ -1,13 +1,14 @@
-mujoco==3.14.0               # pinned: physics differs between versions (results, tests)
+mujoco==3.14.0
 gymnasium>=0.29
 torch>=2.2
-onnxruntime>=1.17           # runs the exported policy (deploy/, exo-ros); no torch needed there
-onnx>=1.15,<1.18             # export only; newer onnx needs numpy 2, ROS Jazzy has numpy 1.26
-ml_dtypes<0.5                # same reason (an onnx dependency)
+onnxruntime>=1.17
+onnx>=1.15,<1.18; python_version < "3.13"
+onnx>=1.18; python_version >= "3.13"
+ml_dtypes<0.5; python_version < "3.13"
 numpy>=1.24
 pyyaml>=6.0
 matplotlib>=3.7
 pytest>=7.0
-pytest-xdist>=3.0           # runs the tests in parallel (pytest.ini)
-imageio[ffmpeg]>=2.30        # videos: view.py --record, watch_training.py --record-dir
-myo-sim==0.2.3               # MyoLeg muscle model (the simulated pilot); model files only, Apache-2.0
+pytest-xdist>=3.0
+imageio[ffmpeg]>=2.30
+myo-sim==0.2.3
